@@ -7,6 +7,8 @@ import NotFound from "@/pages/not-found";
 import Home from "@/pages/home";
 import EquipmentDetail from "@/pages/equipment-detail";
 import Comparison from "@/pages/comparison";
+import AdminLogin from "@/pages/admin-login";
+import Admin from "@/pages/admin";
 
 function Router() {
   return (
@@ -14,6 +16,8 @@ function Router() {
       <Route path="/" component={Home} />
       <Route path="/equipment/:id" component={EquipmentDetail} />
       <Route path="/comparison" component={Comparison} />
+      <Route path="/admin/login" component={AdminLogin} />
+      <Route path="/admin" component={Admin} />
       <Route component={NotFound} />
     </Switch>
   );

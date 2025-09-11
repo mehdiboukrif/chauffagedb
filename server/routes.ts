@@ -3,6 +3,8 @@ import { createServer, type Server } from "http";
 import { z } from "zod";
 import { storage } from "./storage";
 import { insertEquipmentSchema, insertBrandSchema, insertEquipmentTypeSchema } from "@shared/schema";
+import { authenticateAdmin, generateAdminToken, type AdminRequest } from "./middleware/auth-admin";
+import { googleSheetsService } from "./services/google-sheets";
 
 const equipmentFiltersSchema = z.object({
   search: z.string().optional(),
@@ -132,6 +134,51 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       res.status(400).json({ 
         message: error instanceof Error ? error.message : "Invalid equipment type data" 
+      });
+    }
+  });
+
+  // Admin routes
+  app.post("/api/admin/login", async (req, res) => {
+    try {
+      const { password } = req.body;
+      const token = generateAdminToken(password);
+      
+      if (token) {
+        res.json({ token });
+      } else {
+        res.status(401).json({ message: "Mot de passe incorrect" });
+      }
+    } catch (error) {
+      res.status(500).json({ 
+        message: error instanceof Error ? error.message : "Erreur de connexion" 
+      });
+    }
+  });
+
+  app.post("/api/admin/import", authenticateAdmin, async (req: AdminRequest, res) => {
+    try {
+      const { spreadsheetId, sheetName, replaceAll } = req.body;
+      
+      if (!spreadsheetId) {
+        return res.status(400).json({ message: "ID de feuille requis" });
+      }
+
+      // If replaceAll is true, clear all existing data
+      if (replaceAll) {
+        await storage.clearAllData();
+      }
+
+      // Perform the import
+      const result = await googleSheetsService.importEquipment(
+        spreadsheetId,
+        sheetName || "Sheet1"
+      );
+
+      res.json(result);
+    } catch (error) {
+      res.status(500).json({ 
+        message: error instanceof Error ? error.message : "Erreur d'import" 
       });
     }
   });

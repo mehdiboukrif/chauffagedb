@@ -43,6 +43,9 @@ export interface IStorage {
   getEquipmentTypes(): Promise<EquipmentType[]>;
   createEquipmentType(equipmentType: InsertEquipmentType): Promise<EquipmentType>;
   getEquipmentCountsByType(): Promise<Record<string, number>>;
+  
+  // Admin operations
+  clearAllData(): Promise<void>;
 
   // Favorites
   getUserFavorites(userId: string): Promise<EquipmentWithRelations[]>;
@@ -358,6 +361,16 @@ export class DatabaseStorage implements IStorage {
     await db
       .delete(comparisons)
       .where(eq(comparisons.id, id));
+  }
+
+  async clearAllData(): Promise<void> {
+    // Delete in order to respect foreign key constraints
+    await db.delete(userFavorites);
+    await db.delete(comparisons);
+    await db.delete(equipment);
+    await db.delete(brands);
+    await db.delete(equipmentTypes);
+    // Keep users table for admin functionality
   }
 }
 
