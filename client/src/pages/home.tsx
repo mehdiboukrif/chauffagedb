@@ -166,7 +166,7 @@ export default function Home() {
               </div>
             </div>
 
-            {/* Equipment Grid */}
+            {/* Equipment Display */}
             {equipmentLoading ? (
               <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
                 {Array.from({ length: 6 }).map((_, i) => (
@@ -193,7 +193,7 @@ export default function Home() {
                   Réinitialiser les filtres
                 </Button>
               </div>
-            ) : (
+            ) : viewMode === 'cards' ? (
               <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6" data-testid="equipment-grid">
                 {equipment.map((item) => (
                   <EquipmentCard
@@ -204,6 +204,83 @@ export default function Home() {
                     onAction={handleEquipmentAction}
                   />
                 ))}
+              </div>
+            ) : viewMode === 'table' ? (
+              <div className="bg-card border border-border rounded-lg overflow-hidden" data-testid="equipment-table">
+                <div className="overflow-x-auto">
+                  <table className="w-full">
+                    <thead className="bg-muted/50">
+                      <tr>
+                        <th className="text-left p-4 font-medium">Modèle</th>
+                        <th className="text-left p-4 font-medium">Marque</th>
+                        <th className="text-left p-4 font-medium">Type</th>
+                        <th className="text-left p-4 font-medium">ETAS</th>
+                        <th className="text-left p-4 font-medium">Puissance</th>
+                        <th className="text-left p-4 font-medium">Prix</th>
+                        <th className="text-left p-4 font-medium">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {equipment.map((item) => (
+                        <tr key={item.id} className="border-b border-border hover:bg-muted/30">
+                          <td className="p-4">
+                            <div className="font-medium">{item.model}</div>
+                            <div className="text-sm text-muted-foreground">{item.reference}</div>
+                          </td>
+                          <td className="p-4">{item.brand.name}</td>
+                          <td className="p-4">{item.equipmentType.name}</td>
+                          <td className="p-4">
+                            <span className="font-medium">{item.etasEfficiency}%</span>
+                          </td>
+                          <td className="p-4">
+                            {item.powerMin} - {item.powerMax} kW
+                          </td>
+                          <td className="p-4">
+                            {item.priceMin} - {item.priceMax} €
+                          </td>
+                          <td className="p-4">
+                            <div className="flex items-center space-x-2">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => handleEquipmentAction('favorite', item.id)}
+                                data-testid={`button-favorite-${item.id}`}
+                              >
+                                {favorites.includes(item.id) ? '❤️' : '🤍'}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => handleEquipmentAction('compare', item.id)}
+                                data-testid={`button-compare-${item.id}`}
+                              >
+                                {comparison.includes(item.id) ? '✓' : '+'}
+                              </Button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : (
+              <div className="text-center py-12" data-testid="comparison-view">
+                <p className="text-muted-foreground text-lg mb-4">Mode comparaison</p>
+                <p className="text-sm text-muted-foreground">
+                  Ajoutez des équipements à la comparaison en cliquant sur le bouton "+" des cartes ou du tableau.
+                </p>
+                {comparison.length > 0 && (
+                  <div className="mt-4">
+                    <p className="text-sm font-medium mb-2">Équipements sélectionnés: {comparison.length}</p>
+                    <Button
+                      onClick={() => setViewMode('cards')}
+                      data-testid="button-back-to-cards"
+                    >
+                      Retour aux cartes
+                    </Button>
+                  </div>
+                )}
               </div>
             )}
 

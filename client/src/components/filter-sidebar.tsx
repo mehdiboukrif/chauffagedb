@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -70,18 +71,11 @@ export default function FilterSidebar({ filters, brands, equipmentTypes, onFilte
     onFilterChange(resetFilters);
   };
 
-  const getEquipmentTypeCounts = () => {
-    // In a real application, these counts would come from the API
-    return {
-      'gas-boiler': 1247,
-      'air-water-hp': 856,
-      'air-air-hp': 623,
-      'wood-boiler': 342,
-      'geothermal-hp': 198,
-    };
-  };
-
-  const counts = getEquipmentTypeCounts();
+  // Get equipment counts by type from API
+  const { data: equipmentCounts = {}, isLoading: countsLoading } = useQuery({
+    queryKey: ['/api/equipment/counts'],
+    enabled: equipmentTypes.length > 0,
+  });
 
   return (
     <aside className="w-80 bg-card border-r border-border overflow-y-auto" data-testid="filter-sidebar">
@@ -119,7 +113,7 @@ export default function FilterSidebar({ filters, brands, equipmentTypes, onFilte
                   {type.name}
                 </label>
                 <span className="text-xs text-muted-foreground">
-                  ({counts['gas-boiler'] || 0})
+                  ({countsLoading ? '...' : (equipmentCounts[type.id] || 0)})
                 </span>
               </div>
             ))}

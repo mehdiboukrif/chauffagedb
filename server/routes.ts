@@ -6,8 +6,14 @@ import { insertEquipmentSchema, insertBrandSchema, insertEquipmentTypeSchema } f
 
 const equipmentFiltersSchema = z.object({
   search: z.string().optional(),
-  brandIds: z.array(z.string()).optional(),
-  equipmentTypeIds: z.array(z.string()).optional(),
+  brandIds: z.preprocess(
+    (val) => val === undefined ? undefined : Array.isArray(val) ? val : [val],
+    z.array(z.string()).optional()
+  ),
+  equipmentTypeIds: z.preprocess(
+    (val) => val === undefined ? undefined : Array.isArray(val) ? val : [val],
+    z.array(z.string()).optional()
+  ),
   etasMin: z.coerce.number().optional(),
   etasMax: z.coerce.number().optional(),
   powerMin: z.coerce.number().optional(),
@@ -15,7 +21,10 @@ const equipmentFiltersSchema = z.object({
   priceMin: z.coerce.number().optional(),
   priceMax: z.coerce.number().optional(),
   maprimeRenovEligible: z.coerce.boolean().optional(),
-  certifications: z.array(z.string()).optional(),
+  certifications: z.preprocess(
+    (val) => val === undefined ? undefined : Array.isArray(val) ? val : [val],
+    z.array(z.string()).optional()
+  ),
   sortBy: z.enum(['etas', 'price', 'power', 'brand', 'model']).optional(),
   sortOrder: z.enum(['asc', 'desc']).optional(),
   limit: z.coerce.number().optional(),
@@ -33,6 +42,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       res.status(400).json({ 
         message: error instanceof Error ? error.message : "Invalid request parameters" 
+      });
+    }
+  });
+
+  // Equipment counts route (must be before :id route)
+  app.get("/api/equipment/counts", async (req, res) => {
+    try {
+      const counts = await storage.getEquipmentCountsByType();
+      res.json(counts);
+    } catch (error) {
+      res.status(500).json({ 
+        message: error instanceof Error ? error.message : "Failed to fetch equipment counts" 
       });
     }
   });
@@ -101,6 +122,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
     }
   });
+
 
   app.post("/api/equipment-types", async (req, res) => {
     try {

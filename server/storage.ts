@@ -42,6 +42,7 @@ export interface IStorage {
   // Equipment Types
   getEquipmentTypes(): Promise<EquipmentType[]>;
   createEquipmentType(equipmentType: InsertEquipmentType): Promise<EquipmentType>;
+  getEquipmentCountsByType(): Promise<Record<string, number>>;
 
   // Favorites
   getUserFavorites(userId: string): Promise<EquipmentWithRelations[]>;
@@ -261,6 +262,23 @@ export class DatabaseStorage implements IStorage {
     return await db.select().from(equipmentTypes).orderBy(asc(equipmentTypes.name));
   }
 
+  async getEquipmentCountsByType(): Promise<Record<string, number>> {
+    const counts = await db
+      .select({
+        equipmentTypeId: equipment.equipmentTypeId,
+        count: sql<number>`count(*)`.as('count')
+      })
+      .from(equipment)
+      .where(eq(equipment.isActive, true))
+      .groupBy(equipment.equipmentTypeId);
+
+    const result: Record<string, number> = {};
+    for (const count of counts) {
+      result[count.equipmentTypeId] = count.count;
+    }
+    return result;
+  }
+
   async createEquipmentType(insertEquipmentType: InsertEquipmentType): Promise<EquipmentType> {
     const [result] = await db
       .insert(equipmentTypes)
@@ -291,6 +309,14 @@ export class DatabaseStorage implements IStorage {
   }
 
   async addFavorite(userId: string, equipmentId: string): Promise<UserFavorite> {
+    // Ensure user exists (create guest user if needed)
+    await db.insert(users).values({
+      id: userId,
+      username: `guest_${userId}`,
+      password: '-',
+      role: 'user'
+    }).onConflictDoNothing();
+
     const [result] = await db
       .insert(userFavorites)
       .values({ userId, equipmentId })
