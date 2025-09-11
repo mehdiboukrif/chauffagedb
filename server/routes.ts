@@ -1,0 +1,212 @@
+import type { Express } from "express";
+import { createServer, type Server } from "http";
+import { z } from "zod";
+import { storage } from "./storage";
+import { insertEquipmentSchema, insertBrandSchema, insertEquipmentTypeSchema } from "@shared/schema";
+
+const equipmentFiltersSchema = z.object({
+  search: z.string().optional(),
+  brandIds: z.array(z.string()).optional(),
+  equipmentTypeIds: z.array(z.string()).optional(),
+  etasMin: z.coerce.number().optional(),
+  etasMax: z.coerce.number().optional(),
+  powerMin: z.coerce.number().optional(),
+  powerMax: z.coerce.number().optional(),
+  priceMin: z.coerce.number().optional(),
+  priceMax: z.coerce.number().optional(),
+  maprimeRenovEligible: z.coerce.boolean().optional(),
+  certifications: z.array(z.string()).optional(),
+  sortBy: z.enum(['etas', 'price', 'power', 'brand', 'model']).optional(),
+  sortOrder: z.enum(['asc', 'desc']).optional(),
+  limit: z.coerce.number().optional(),
+  offset: z.coerce.number().optional(),
+});
+
+export async function registerRoutes(app: Express): Promise<Server> {
+  // Equipment routes
+  app.get("/api/equipment", async (req, res) => {
+    try {
+      const filters = equipmentFiltersSchema.parse(req.query);
+      const userId = req.query.userId as string | undefined;
+      const equipment = await storage.getEquipment(filters, userId);
+      res.json(equipment);
+    } catch (error) {
+      res.status(400).json({ 
+        message: error instanceof Error ? error.message : "Invalid request parameters" 
+      });
+    }
+  });
+
+  app.get("/api/equipment/:id", async (req, res) => {
+    try {
+      const userId = req.query.userId as string | undefined;
+      const equipment = await storage.getEquipmentById(req.params.id, userId);
+      
+      if (!equipment) {
+        return res.status(404).json({ message: "Equipment not found" });
+      }
+      
+      res.json(equipment);
+    } catch (error) {
+      res.status(500).json({ 
+        message: error instanceof Error ? error.message : "Failed to fetch equipment" 
+      });
+    }
+  });
+
+  app.post("/api/equipment", async (req, res) => {
+    try {
+      const equipmentData = insertEquipmentSchema.parse(req.body);
+      const equipment = await storage.createEquipment(equipmentData);
+      res.status(201).json(equipment);
+    } catch (error) {
+      res.status(400).json({ 
+        message: error instanceof Error ? error.message : "Invalid equipment data" 
+      });
+    }
+  });
+
+  // Brands routes
+  app.get("/api/brands", async (req, res) => {
+    try {
+      const brands = await storage.getBrands();
+      res.json(brands);
+    } catch (error) {
+      res.status(500).json({ 
+        message: error instanceof Error ? error.message : "Failed to fetch brands" 
+      });
+    }
+  });
+
+  app.post("/api/brands", async (req, res) => {
+    try {
+      const brandData = insertBrandSchema.parse(req.body);
+      const brand = await storage.createBrand(brandData);
+      res.status(201).json(brand);
+    } catch (error) {
+      res.status(400).json({ 
+        message: error instanceof Error ? error.message : "Invalid brand data" 
+      });
+    }
+  });
+
+  // Equipment types routes
+  app.get("/api/equipment-types", async (req, res) => {
+    try {
+      const equipmentTypes = await storage.getEquipmentTypes();
+      res.json(equipmentTypes);
+    } catch (error) {
+      res.status(500).json({ 
+        message: error instanceof Error ? error.message : "Failed to fetch equipment types" 
+      });
+    }
+  });
+
+  app.post("/api/equipment-types", async (req, res) => {
+    try {
+      const equipmentTypeData = insertEquipmentTypeSchema.parse(req.body);
+      const equipmentType = await storage.createEquipmentType(equipmentTypeData);
+      res.status(201).json(equipmentType);
+    } catch (error) {
+      res.status(400).json({ 
+        message: error instanceof Error ? error.message : "Invalid equipment type data" 
+      });
+    }
+  });
+
+  // Favorites routes
+  app.get("/api/favorites/:userId", async (req, res) => {
+    try {
+      const favorites = await storage.getUserFavorites(req.params.userId);
+      res.json(favorites);
+    } catch (error) {
+      res.status(500).json({ 
+        message: error instanceof Error ? error.message : "Failed to fetch favorites" 
+      });
+    }
+  });
+
+  app.post("/api/favorites", async (req, res) => {
+    try {
+      const { userId, equipmentId } = req.body;
+      
+      if (!userId || !equipmentId) {
+        return res.status(400).json({ message: "userId and equipmentId are required" });
+      }
+      
+      const favorite = await storage.addFavorite(userId, equipmentId);
+      res.status(201).json(favorite);
+    } catch (error) {
+      res.status(400).json({ 
+        message: error instanceof Error ? error.message : "Failed to add favorite" 
+      });
+    }
+  });
+
+  app.delete("/api/favorites", async (req, res) => {
+    try {
+      const { userId, equipmentId } = req.body;
+      
+      if (!userId || !equipmentId) {
+        return res.status(400).json({ message: "userId and equipmentId are required" });
+      }
+      
+      await storage.removeFavorite(userId, equipmentId);
+      res.status(204).send();
+    } catch (error) {
+      res.status(400).json({ 
+        message: error instanceof Error ? error.message : "Failed to remove favorite" 
+      });
+    }
+  });
+
+  // Comparisons routes
+  app.get("/api/comparisons/:userId", async (req, res) => {
+    try {
+      const comparisons = await storage.getUserComparisons(req.params.userId);
+      res.json(comparisons);
+    } catch (error) {
+      res.status(500).json({ 
+        message: error instanceof Error ? error.message : "Failed to fetch comparisons" 
+      });
+    }
+  });
+
+  app.post("/api/comparisons", async (req, res) => {
+    try {
+      const comparisonData = req.body;
+      const comparison = await storage.createComparison(comparisonData);
+      res.status(201).json(comparison);
+    } catch (error) {
+      res.status(400).json({ 
+        message: error instanceof Error ? error.message : "Failed to create comparison" 
+      });
+    }
+  });
+
+  // Google Sheets import route
+  app.post("/api/import/google-sheets", async (req, res) => {
+    try {
+      const { spreadsheetId, sheetName } = req.body;
+      
+      if (!spreadsheetId || !sheetName) {
+        return res.status(400).json({ message: "spreadsheetId and sheetName are required" });
+      }
+      
+      // Import logic would be implemented here using Google Sheets API
+      // For now, return a success message
+      res.json({ 
+        message: "Import functionality ready - Google Sheets API integration required",
+        spreadsheetId,
+        sheetName 
+      });
+    } catch (error) {
+      res.status(500).json({ 
+        message: error instanceof Error ? error.message : "Import failed" 
+      });
+    }
+  });
+
+  const httpServer = createServer(app);
+  return httpServer;
+}

@@ -1,0 +1,251 @@
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import Header from "@/components/header";
+import FilterSidebar from "@/components/filter-sidebar";
+import EquipmentCard from "@/components/equipment-card";
+import ComparisonPanel from "@/components/comparison-panel";
+import { useComparison } from "@/hooks/use-comparison";
+import { useFavorites } from "@/hooks/use-favorites";
+import { type EquipmentWithRelations, type Brand, type EquipmentType } from "@shared/schema";
+import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+
+interface EquipmentFilters {
+  search?: string;
+  brandIds?: string[];
+  equipmentTypeIds?: string[];
+  etasMin?: number;
+  etasMax?: number;
+  powerMin?: number;
+  powerMax?: number;
+  priceMin?: number;
+  priceMax?: number;
+  maprimeRenovEligible?: boolean;
+  certifications?: string[];
+  sortBy?: 'etas' | 'price' | 'power' | 'brand' | 'model';
+  sortOrder?: 'asc' | 'desc';
+  limit?: number;
+  offset?: number;
+}
+
+export default function Home() {
+  const [filters, setFilters] = useState<EquipmentFilters>({
+    sortBy: 'etas',
+    sortOrder: 'desc',
+    limit: 12,
+    offset: 0
+  });
+  const [viewMode, setViewMode] = useState<'cards' | 'table' | 'comparison'>('cards');
+  
+  const { comparison, addToComparison, removeFromComparison, clearComparison } = useComparison();
+  const { favorites, toggleFavorite } = useFavorites("temp-user-id"); // TODO: Replace with actual user ID
+
+  const { data: equipment = [], isLoading: equipmentLoading } = useQuery<EquipmentWithRelations[]>({
+    queryKey: ['/api/equipment', filters],
+    queryFn: async () => {
+      const params = new URLSearchParams();
+      Object.entries(filters).forEach(([key, value]) => {
+        if (value !== undefined && value !== null) {
+          if (Array.isArray(value)) {
+            value.forEach(v => params.append(key, v.toString()));
+          } else {
+            params.append(key, value.toString());
+          }
+        }
+      });
+      params.append('userId', 'temp-user-id'); // TODO: Replace with actual user ID
+      
+      const response = await fetch(`/api/equipment?${params}`);
+      if (!response.ok) throw new Error('Failed to fetch equipment');
+      return response.json();
+    },
+  });
+
+  const { data: brands = [] } = useQuery<Brand[]>({
+    queryKey: ['/api/brands'],
+  });
+
+  const { data: equipmentTypes = [] } = useQuery<EquipmentType[]>({
+    queryKey: ['/api/equipment-types'],
+  });
+
+  const handleFilterChange = (newFilters: Partial<EquipmentFilters>) => {
+    setFilters(prev => ({ ...prev, ...newFilters, offset: 0 }));
+  };
+
+  const handleSortChange = (sortBy: string) => {
+    const [field, order] = sortBy.split('-');
+    setFilters(prev => ({ 
+      ...prev, 
+      sortBy: field as 'etas' | 'price' | 'power' | 'brand' | 'model',
+      sortOrder: order as 'asc' | 'desc'
+    }));
+  };
+
+  const handleEquipmentAction = (equipmentId: string, action: 'favorite' | 'compare') => {
+    if (action === 'favorite') {
+      toggleFavorite(equipmentId);
+    } else if (action === 'compare') {
+      const isInComparison = comparison.includes(equipmentId);
+      if (isInComparison) {
+        removeFromComparison(equipmentId);
+      } else {
+        addToComparison(equipmentId);
+      }
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-background text-foreground font-sans">
+      <Header />
+      
+      <div className="flex h-[calc(100vh-4rem)]">
+        <FilterSidebar
+          filters={filters}
+          brands={brands}
+          equipmentTypes={equipmentTypes}
+          onFilterChange={handleFilterChange}
+        />
+        
+        <main className="flex-1 overflow-y-auto">
+          <div className="p-6">
+            {/* Results Header */}
+            <div className="flex items-center justify-between mb-6">
+              <div>
+                <h2 className="text-2xl font-bold text-foreground">Équipements de chauffage</h2>
+                <p className="text-muted-foreground">
+                  {equipment.length} résultats trouvés • Dernière mise à jour: 15/12/2024
+                </p>
+              </div>
+              
+              <div className="flex items-center space-x-4">
+                <div className="flex items-center space-x-2">
+                  <span className="text-sm text-muted-foreground">Trier par:</span>
+                  <Select value={`${filters.sortBy}-${filters.sortOrder}`} onValueChange={handleSortChange}>
+                    <SelectTrigger className="w-[180px]" data-testid="select-sort">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="etas-desc">ETAS (décroissant)</SelectItem>
+                      <SelectItem value="etas-asc">ETAS (croissant)</SelectItem>
+                      <SelectItem value="price-asc">Prix (croissant)</SelectItem>
+                      <SelectItem value="price-desc">Prix (décroissant)</SelectItem>
+                      <SelectItem value="power-asc">Puissance (croissant)</SelectItem>
+                      <SelectItem value="power-desc">Puissance (décroissant)</SelectItem>
+                      <SelectItem value="brand-asc">Marque (A-Z)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                
+                <div className="flex bg-muted rounded-lg p-1">
+                  <Button
+                    variant={viewMode === 'cards' ? 'default' : 'ghost'}
+                    size="sm"
+                    onClick={() => setViewMode('cards')}
+                    data-testid="button-view-cards"
+                  >
+                    Cartes
+                  </Button>
+                  <Button
+                    variant={viewMode === 'table' ? 'default' : 'ghost'}
+                    size="sm"
+                    onClick={() => setViewMode('table')}
+                    data-testid="button-view-table"
+                  >
+                    Tableau
+                  </Button>
+                  <Button
+                    variant={viewMode === 'comparison' ? 'default' : 'ghost'}
+                    size="sm"
+                    onClick={() => setViewMode('comparison')}
+                    data-testid="button-view-comparison"
+                  >
+                    Comparaison
+                  </Button>
+                </div>
+              </div>
+            </div>
+
+            {/* Equipment Grid */}
+            {equipmentLoading ? (
+              <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
+                {Array.from({ length: 6 }).map((_, i) => (
+                  <div key={i} className="bg-card border border-border rounded-lg p-6 animate-pulse">
+                    <div className="h-4 bg-muted rounded w-1/3 mb-2"></div>
+                    <div className="h-6 bg-muted rounded w-2/3 mb-4"></div>
+                    <div className="space-y-2 mb-4">
+                      <div className="h-3 bg-muted rounded"></div>
+                      <div className="h-3 bg-muted rounded"></div>
+                      <div className="h-3 bg-muted rounded"></div>
+                    </div>
+                    <div className="h-8 bg-muted rounded"></div>
+                  </div>
+                ))}
+              </div>
+            ) : equipment.length === 0 ? (
+              <div className="text-center py-12">
+                <p className="text-muted-foreground text-lg">Aucun équipement ne correspond à vos critères.</p>
+                <Button
+                  onClick={() => setFilters({ sortBy: 'etas', sortOrder: 'desc', limit: 12, offset: 0 })}
+                  className="mt-4"
+                  data-testid="button-reset-filters"
+                >
+                  Réinitialiser les filtres
+                </Button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6" data-testid="equipment-grid">
+                {equipment.map((item) => (
+                  <EquipmentCard
+                    key={item.id}
+                    equipment={item}
+                    isFavorite={favorites.includes(item.id)}
+                    isInComparison={comparison.includes(item.id)}
+                    onAction={handleEquipmentAction}
+                  />
+                ))}
+              </div>
+            )}
+
+            {/* Pagination */}
+            {equipment.length > 0 && (
+              <div className="flex items-center justify-between mt-8">
+                <p className="text-sm text-muted-foreground" data-testid="text-pagination-info">
+                  Affichage de {(filters.offset || 0) + 1} à {Math.min((filters.offset || 0) + equipment.length, (filters.offset || 0) + (filters.limit || 12))} résultats
+                </p>
+                
+                <div className="flex items-center space-x-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={!filters.offset || filters.offset <= 0}
+                    onClick={() => handleFilterChange({ offset: Math.max(0, (filters.offset || 0) - (filters.limit || 12)) })}
+                    data-testid="button-previous-page"
+                  >
+                    Précédent
+                  </Button>
+                  
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={equipment.length < (filters.limit || 12)}
+                    onClick={() => handleFilterChange({ offset: (filters.offset || 0) + (filters.limit || 12) })}
+                    data-testid="button-next-page"
+                  >
+                    Suivant
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        </main>
+      </div>
+
+      <ComparisonPanel
+        equipmentIds={comparison}
+        onRemove={removeFromComparison}
+        onClear={clearComparison}
+      />
+    </div>
+  );
+}
