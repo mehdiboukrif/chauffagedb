@@ -93,22 +93,8 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getEquipment(filters: EquipmentFilters, userId?: string): Promise<EquipmentWithRelations[]> {
-    let query = db
-      .select({
-        equipment: equipment,
-        brand: brands,
-        equipmentType: equipmentTypes,
-        isFavorite: userId ? 
-          sql<boolean>`EXISTS(SELECT 1 FROM ${userFavorites} WHERE ${userFavorites.userId} = ${userId} AND ${userFavorites.equipmentId} = ${equipment.id})` : 
-          sql<boolean>`false`
-      })
-      .from(equipment)
-      .leftJoin(brands, eq(equipment.brandId, brands.id))
-      .leftJoin(equipmentTypes, eq(equipment.equipmentTypeId, equipmentTypes.id))
-      .where(eq(equipment.isActive, true));
-
-    // Apply filters
-    const conditions = [];
+    // Build conditions array first
+    const conditions = [eq(equipment.isActive, true)];
 
     if (filters.search) {
       conditions.push(
@@ -152,9 +138,20 @@ export class DatabaseStorage implements IStorage {
       conditions.push(eq(equipment.maprimeRenovEligible, filters.maprimeRenovEligible));
     }
 
-    if (conditions.length > 0) {
-      query = query.where(and(...conditions));
-    }
+    // Build the complete query
+    let query = db
+      .select({
+        equipment: equipment,
+        brand: brands,
+        equipmentType: equipmentTypes,
+        isFavorite: userId ? 
+          sql<boolean>`EXISTS(SELECT 1 FROM ${userFavorites} WHERE ${userFavorites.userId} = ${userId} AND ${userFavorites.equipmentId} = ${equipment.id})` : 
+          sql<boolean>`false`
+      })
+      .from(equipment)
+      .leftJoin(brands, eq(equipment.brandId, brands.id))
+      .leftJoin(equipmentTypes, eq(equipment.equipmentTypeId, equipmentTypes.id))
+      .where(and(...conditions));
 
     // Apply sorting
     if (filters.sortBy) {

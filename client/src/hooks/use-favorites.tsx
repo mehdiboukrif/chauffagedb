@@ -64,7 +64,7 @@ export function useFavorites(userId: string) {
       queryClient.invalidateQueries({ queryKey: ['/api/favorites', userId] });
       queryClient.invalidateQueries({ queryKey: ['/api/equipment'] });
     },
-    onError: (error) => {
+    onError: (error, equipmentId) => {
       console.error('Failed to add favorite:', error);
       // Fallback to local storage
       setLocalFavorites(prev => [...prev, equipmentId]);
@@ -80,7 +80,7 @@ export function useFavorites(userId: string) {
       queryClient.invalidateQueries({ queryKey: ['/api/favorites', userId] });
       queryClient.invalidateQueries({ queryKey: ['/api/equipment'] });
     },
-    onError: (error) => {
+    onError: (error, equipmentId) => {
       console.error('Failed to remove favorite:', error);
       // Fallback to local storage
       setLocalFavorites(prev => prev.filter(id => id !== equipmentId));
