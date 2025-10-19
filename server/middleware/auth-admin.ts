@@ -68,3 +68,7 @@ export const generateAdminToken = (password: string): string | null => {
 
   return token;
 };
+
+export const revokeAdminToken = (token: string): void => {
+  activeSessions.delete(token);
+};

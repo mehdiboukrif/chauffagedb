@@ -3,7 +3,7 @@ import { createServer, type Server } from "http";
 import { z } from "zod";
 import { storage } from "./storage";
 import { insertEquipmentSchema, insertBrandSchema, insertEquipmentTypeSchema } from "@shared/schema";
-import { authenticateAdmin, generateAdminToken, type AdminRequest } from "./middleware/auth-admin";
+import { authenticateAdmin, generateAdminToken, revokeAdminToken, type AdminRequest } from "./middleware/auth-admin";
 import { googleSheetsService } from "./services/google-sheets";
 
 const equipmentFiltersSchema = z.object({
@@ -152,6 +152,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       res.status(500).json({ 
         message: error instanceof Error ? error.message : "Erreur de connexion" 
+      });
+    }
+  });
+
+  app.post("/api/admin/logout", authenticateAdmin, async (req: AdminRequest, res) => {
+    try {
+      const authHeader = req.headers.authorization;
+      if (authHeader && authHeader.startsWith('Bearer ')) {
+        const token = authHeader.substring(7);
+        revokeAdminToken(token);
+      }
+      res.json({ message: "Déconnexion réussie" });
+    } catch (error) {
+      res.status(500).json({ 
+        message: error instanceof Error ? error.message : "Erreur de déconnexion" 
       });
     }
   });

@@ -36,7 +36,24 @@ export default function Admin() {
     }
   }, [setLocation]);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    const token = localStorage.getItem("admin-token");
+    
+    // Call logout endpoint to revoke token on server
+    if (token) {
+      try {
+        await fetch("/api/admin/logout", {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${token}`,
+          },
+        });
+      } catch (error) {
+        // Continue with logout even if API call fails
+        console.error("Logout API error:", error);
+      }
+    }
+    
     localStorage.removeItem("admin-token");
     setLocation("/admin/login");
   };
