@@ -1,11 +1,29 @@
 import { Request, Response, NextFunction } from 'express';
+import { randomBytes, createHash, timingSafeEqual } from 'crypto';
 
-// Simple admin authentication middleware
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin123';
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
+
+if (!ADMIN_PASSWORD) {
+  console.error('CRITICAL: ADMIN_PASSWORD environment variable is not set!');
+  console.error('Admin authentication will not work. Please set ADMIN_PASSWORD in your environment.');
+}
 
 export interface AdminRequest extends Request {
   isAdmin?: boolean;
 }
+
+// Store active session tokens (in production, use Redis or database)
+const activeSessions = new Map<string, { expires: number }>();
+
+// Clean expired sessions every hour
+setInterval(() => {
+  const now = Date.now();
+  for (const [token, session] of activeSessions.entries()) {
+    if (session.expires < now) {
+      activeSessions.delete(token);
+    }
+  }
+}, 3600000);
 
 export const authenticateAdmin = (req: AdminRequest, res: Response, next: NextFunction) => {
   const authHeader = req.headers.authorization;
@@ -15,19 +33,38 @@ export const authenticateAdmin = (req: AdminRequest, res: Response, next: NextFu
   }
 
   const token = authHeader.substring(7);
+  const session = activeSessions.get(token);
   
-  // Simple token validation (just check if it matches our expected format)
-  if (token === Buffer.from(ADMIN_PASSWORD).toString('base64')) {
-    req.isAdmin = true;
-    next();
-  } else {
-    res.status(401).json({ message: 'Token invalide' });
+  if (!session || session.expires < Date.now()) {
+    if (session) activeSessions.delete(token);
+    return res.status(401).json({ message: 'Token invalide ou expiré' });
   }
+
+  req.isAdmin = true;
+  next();
 };
 
 export const generateAdminToken = (password: string): string | null => {
-  if (password === ADMIN_PASSWORD) {
-    return Buffer.from(password).toString('base64');
+  if (!ADMIN_PASSWORD) {
+    return null;
   }
-  return null;
+
+  // Hash both passwords for constant-time comparison
+  const providedHash = createHash('sha256').update(password).digest();
+  const expectedHash = createHash('sha256').update(ADMIN_PASSWORD).digest();
+  
+  // Use timing-safe comparison to prevent timing attacks
+  if (providedHash.length !== expectedHash.length || !timingSafeEqual(providedHash, expectedHash)) {
+    return null;
+  }
+
+  // Generate cryptographically secure random token
+  const token = randomBytes(32).toString('hex');
+  
+  // Token expires in 24 hours
+  activeSessions.set(token, {
+    expires: Date.now() + 24 * 60 * 60 * 1000
+  });
+
+  return token;
 };
