@@ -18,11 +18,13 @@ const activeSessions = new Map<string, { expires: number }>();
 // Clean expired sessions every hour
 setInterval(() => {
   const now = Date.now();
-  for (const [token, session] of activeSessions.entries()) {
+  const tokensToDelete: string[] = [];
+  activeSessions.forEach((session, token) => {
     if (session.expires < now) {
-      activeSessions.delete(token);
+      tokensToDelete.push(token);
     }
-  }
+  });
+  tokensToDelete.forEach(token => activeSessions.delete(token));
 }, 3600000);
 
 export const authenticateAdmin = (req: AdminRequest, res: Response, next: NextFunction) => {
