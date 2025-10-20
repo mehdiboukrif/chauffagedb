@@ -3,8 +3,16 @@ import { db } from '../db';
 import { scrapingLogs, equipmentPending } from '../../shared/schema';
 import { eq } from 'drizzle-orm';
 
-const EDIBATEC_BASE_URL = 'https://www.edibatec.com';
+const EDIBATEC_BASE_URL = 'https://www.edibatec.org';
 const DEFAULT_RATE_LIMIT_MS = 2000; // 2 seconds between requests
+
+// Helper function to normalize text for comparison
+function normalizeText(text: string): string {
+  return text.toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '') // Remove diacritics
+    .trim();
+}
 
 interface ScraperConfig {
   maxItems?: number;
@@ -68,23 +76,31 @@ export class EdibatecScraper {
   private async fetchProductPage(edibatecCode: string): Promise<string> {
     await this.rateLimit();
     
-    const url = `${EDIBATEC_BASE_URL}/fiche_produit.php?codeEdi=${edibatecCode}`;
+    // Try consultation/base first, then fall back to consult
+    const paths = [
+      '/consultation/base/fiche_produit.php',
+      '/consult/fiche_produit.php',
+    ];
     
-    try {
-      const response = await fetch(url, {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (compatible; ChauffageDB/1.0; +https://chauffagedb.fr)',
-        },
-      });
+    for (const path of paths) {
+      const url = `${EDIBATEC_BASE_URL}${path}?codeEdi=${edibatecCode}`;
+      
+      try {
+        const response = await fetch(url, {
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (compatible; ChauffageDB/1.0; +https://chauffagedb.fr)',
+          },
+        });
 
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+        if (response.ok) {
+          return await response.text();
+        }
+      } catch (error) {
+        console.log(`Failed to fetch from ${url}, trying next...`);
       }
-
-      return await response.text();
-    } catch (error) {
-      throw new Error(`Failed to fetch ${url}: ${error instanceof Error ? error.message : 'Unknown error'}`);
     }
+    
+    throw new Error(`Failed to fetch product ${edibatecCode} from all known paths`);
   }
 
   /**
@@ -93,25 +109,152 @@ export class EdibatecScraper {
   private parseProductPage(html: string, edibatecCode: string): EdibatecProduct {
     const $ = cheerio.load(html);
     
-    // This is a placeholder parser - will be implemented in next task
-    // For now, extract basic information
+    // Extract brand from first h2
+    const brandText = $('h2').eq(0).text().trim();
+    const brand = brandText || 'Unknown Brand';
+    
+    // Extract all h2 headers for comprehensive text analysis
+    const allHeaders = $('h2').map((i, el) => $(el).text().trim()).get().join(' ');
+    const normalizedHeaders = normalizeText(allHeaders);
+    
+    // Extract descriptions (typically h2[1] and h2[2])
+    const categoryTitle = $('h2').eq(1).text().trim();
+    const descriptionTitle = $('h2').eq(2).text().trim();
+    const fullDescription = [categoryTitle, descriptionTitle].filter(Boolean).join(' - ');
+    
+    // Extract model reference from table
+    let model = 'Unknown Model';
+    $('table tr').each((i, row) => {
+      const label = normalizeText($(row).find('td').eq(0).text());
+      const value = $(row).find('td').eq(1).text().trim();
+      if (label.includes('reference commerciale')) {
+        model = value;
+      }
+    });
+    
+    // Determine type from all headers (scan both h2s and category)
+    let type = 'Unknown Type';
+    if (normalizedHeaders.includes('air/eau') || normalizedHeaders.includes('air eau')) {
+      type = 'PAC air/eau';
+    } else if (normalizedHeaders.includes('air/air') || normalizedHeaders.includes('air air')) {
+      type = 'PAC air/air';
+    } else if (normalizedHeaders.includes('geotherm')) {
+      type = 'PAC géothermique';
+    } else if (normalizedHeaders.includes('hybride')) {
+      type = 'PAC hybride';
+    } else if (normalizedHeaders.includes('chaudiere gaz') || normalizedHeaders.includes('gaz condensation')) {
+      type = 'Chaudière gaz';
+    } else if (normalizedHeaders.includes('bois') || normalizedHeaders.includes('pellet') || normalizedHeaders.includes('granules')) {
+      type = 'Chaudière bois/pellets';
+    }
+    
+    // Extract certifications and eligibility
+    const certifications: string[] = [];
+    let maprimeRenovEligible = false;
+    
+    $('table tr').each((i, row) => {
+      const label = normalizeText($(row).find('td').eq(0).text());
+      const value = normalizeText($(row).find('td').eq(1).text());
+      
+      if (label.includes('clea') && (value.includes('oui') || value.includes('yes'))) {
+        certifications.push('CLEA');
+      }
+      if ((label.includes('maprimerenov') || label.includes('eligib')) && (value.includes('oui') || value.includes('yes'))) {
+        maprimeRenovEligible = true;
+      }
+    });
+    
+    // Extract technical data
+    let cop: number | undefined;
+    let powerMin: number | undefined;
+    let powerMax: number | undefined;
+    let noiseLevel: number | undefined;
+    
+    // Extract COP (Performance en mode de base)
+    $('table tr').each((i, row) => {
+      const label = normalizeText($(row).find('td').eq(0).text());
+      const value = $(row).find('td').eq(1).text().trim().replace(',', '.');
+      
+      if (label.includes('performance en mode de base') || label.includes('cop')) {
+        const copValue = parseFloat(value);
+        if (!isNaN(copValue) && copValue > 0 && copValue < 10) {
+          cop = copValue;
+        }
+      }
+      
+      // Noise level
+      if (label.includes('niveau sonore') || label.includes('bruit') || label.includes('acoustique')) {
+        const noiseText = value.match(/[\d]+/);
+        if (noiseText) {
+          noiseLevel = parseInt(noiseText[0]);
+        }
+      }
+    });
+    
+    // Extract power range from ALL headers (not just mainTitle)
+    const powerRangeMatch = allHeaders.match(/(\d+)\s*à\s*(\d+)\s*[kK][wW]/i);
+    if (powerRangeMatch) {
+      powerMin = parseFloat(powerRangeMatch[1]);
+      powerMax = parseFloat(powerRangeMatch[2]);
+    }
+    
+    // Extract temperature range from ALL headers
+    let temperatureMax: number | undefined;
+    const tempMatch = allHeaders.match(/(\d+)\s*[°\s]*[cC]/);
+    if (tempMatch) {
+      const temp = parseInt(tempMatch[1]);
+      if (temp > 20 && temp < 100) { // Reasonable range for heating
+        temperatureMax = temp;
+      }
+    }
+    
+    // Extract technical sheet URL - prioritize "Notice du produit"
+    let technicalSheet: string | undefined;
+    $('table tr').each((i, row) => {
+      const label = normalizeText($(row).find('td').eq(0).text());
+      const link = $(row).find('a').attr('href');
+      
+      if (label.includes('notice du produit') && link) {
+        technicalSheet = link;
+      } else if (!technicalSheet && label.includes('url') && label.includes('notice') && link) {
+        technicalSheet = link;
+      }
+    });
+    
+    // Extract image URL
+    let imageUrl: string | undefined;
+    const logoImg = $('img').first();
+    if (logoImg.length > 0) {
+      const src = logoImg.attr('src');
+      if (src && !src.includes('base64')) {
+        imageUrl = src.startsWith('http') ? src : `${EDIBATEC_BASE_URL}${src}`;
+      }
+    }
+    
     const product: EdibatecProduct = {
       code: edibatecCode,
-      model: $('h1').first().text().trim() || 'Unknown Model',
-      brand: 'Unknown Brand', // Will be extracted from HTML
-      type: 'Unknown Type', // Will be extracted from HTML
+      model,
+      brand,
+      type,
+      description: fullDescription,
+      cop,
+      powerMin,
+      powerMax,
+      temperatureMax,
+      certifications: certifications.length > 0 ? certifications : undefined,
+      maprimeRenovEligible,
+      noiseLevel,
+      technicalSheet,
+      imageUrl,
       rawData: {
-        html: html.substring(0, 10000), // Store first 10k chars for debugging
+        brand: brandText,
+        categoryTitle,
+        descriptionTitle,
+        allHeaders,
+        html: html.substring(0, 5000), // Store first 5k chars for debugging
         scrapedAt: new Date().toISOString(),
       },
     };
-
-    // TODO: Implement detailed HTML parsing in next task
-    // This includes:
-    // - Technical specifications table
-    // - Certifications
-    // - Images
-    // - Technical sheets (PDF links)
     
     return product;
   }
