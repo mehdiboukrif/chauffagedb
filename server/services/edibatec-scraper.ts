@@ -1,6 +1,6 @@
 import * as cheerio from 'cheerio';
 import { db } from '../db';
-import { scrapingLogs, equipmentPending } from '../../shared/schema';
+import { scrapingLogs, equipmentPending, equipment } from '../../shared/schema';
 import { eq } from 'drizzle-orm';
 
 const EDIBATEC_BASE_URL = 'https://www.edibatec.org';
@@ -304,16 +304,21 @@ export class EdibatecScraper {
 
       for (const code of codesToProcess) {
         try {
-          // Check if already exists in pending or main database
+          // Check if already exists in pending (skip if so)
           if (config?.skipExisting) {
-            const existing = await db.query.equipmentPending.findFirst({
+            const existingPending = await db.query.equipmentPending.findFirst({
               where: eq(equipmentPending.edibatecCode, code),
             });
-            if (existing) {
+            if (existingPending) {
               console.log(`Skipping existing pending equipment: ${code}`);
               continue;
             }
           }
+
+          // Check if exists in main equipment table (for update detection)
+          const existingEquipment = await db.query.equipment.findFirst({
+            where: eq(equipment.edibatecCode, code),
+          });
 
           // Scrape the product
           const product = await this.scrapeProduct(code, logId);
@@ -344,11 +349,17 @@ export class EdibatecScraper {
             description: product.description,
             technicalSheet: product.technicalSheet,
             imageUrl: product.imageUrl,
+            existingEquipmentId: existingEquipment?.id, // Link to existing equipment if update
           });
 
-          newCount++;
+          if (existingEquipment) {
+            updatedCount++;
+            console.log(`Successfully scraped ${code} (UPDATE) (${processedCount}/${codesToProcess.length})`);
+          } else {
+            newCount++;
+            console.log(`Successfully scraped ${code} (NEW) (${processedCount}/${codesToProcess.length})`);
+          }
           processedCount++;
-          console.log(`Successfully scraped ${code} (${processedCount}/${codesToProcess.length})`);
         } catch (error) {
           failedCount++;
           const errorMessage = error instanceof Error ? error.message : 'Unknown error';

@@ -405,42 +405,82 @@ export class DatabaseStorage implements IStorage {
     if (!equipmentType) {
       const color = pending.equipmentTypeName.includes('PAC') ? 'blue' : 
                     pending.equipmentTypeName.includes('gaz') ? 'orange' : 'green';
+      const category = pending.equipmentTypeName.includes('PAC') ? 'heat_pump' :
+                       pending.equipmentTypeName.includes('gaz') ? 'boiler' :
+                       pending.equipmentTypeName.includes('bois') || pending.equipmentTypeName.includes('pellet') ? 'wood_stove' : 'other';
       [equipmentType] = await db
         .insert(equipmentTypes)
         .values({ 
           name: pending.equipmentTypeName,
+          category: category as 'heat_pump' | 'boiler' | 'wood_stove' | 'other',
           color: color as 'blue' | 'orange' | 'green'
         })
         .returning();
     }
 
-    // Create equipment in main table
-    const [newEquipment] = await db
-      .insert(equipment)
-      .values({
-        model: pending.model,
-        brandId: brand.id,
-        equipmentTypeId: equipmentType.id,
-        description: pending.description,
-        etasEfficiency: pending.etasEfficiency,
-        cop: pending.cop,
-        seer: pending.seer,
-        scop: pending.scop,
-        powerMin: pending.powerMin,
-        powerMax: pending.powerMax,
-        temperatureMin: pending.temperatureMin,
-        temperatureMax: pending.temperatureMax,
-        certifications: pending.certifications,
-        maprimeRenovEligible: pending.maprimeRenovEligible,
-        noiseLevel: pending.noiseLevel,
-        energyClass: pending.energyClass,
-        technicalSheet: pending.technicalSheet,
-        imageUrl: pending.imageUrl,
-        edibatecCode: pending.edibatecCode,
-        edibatecRawData: pending.edibatecRawData,
-        isActive: true,
-      })
-      .returning();
+    let resultEquipment;
+    let isUpdate = false;
+
+    // Check if this is an update to existing equipment
+    if (pending.existingEquipmentId) {
+      // Update existing equipment
+      [resultEquipment] = await db
+        .update(equipment)
+        .set({
+          model: pending.model,
+          brandId: brand.id,
+          equipmentTypeId: equipmentType.id,
+          description: pending.description,
+          etasEfficiency: pending.etasEfficiency,
+          cop: pending.cop,
+          seer: pending.seer,
+          scop: pending.scop,
+          powerMin: pending.powerMin,
+          powerMax: pending.powerMax,
+          temperatureMin: pending.temperatureMin,
+          temperatureMax: pending.temperatureMax,
+          certifications: pending.certifications,
+          maprimeRenovEligible: pending.maprimeRenovEligible,
+          noiseLevel: pending.noiseLevel,
+          energyClass: pending.energyClass,
+          technicalSheet: pending.technicalSheet,
+          imageUrl: pending.imageUrl,
+          edibatecCode: pending.edibatecCode,
+          edibatecRawData: pending.edibatecRawData,
+          lastUpdated: new Date(),
+        })
+        .where(eq(equipment.id, pending.existingEquipmentId))
+        .returning();
+      isUpdate = true;
+    } else {
+      // Create new equipment in main table
+      [resultEquipment] = await db
+        .insert(equipment)
+        .values({
+          model: pending.model,
+          brandId: brand.id,
+          equipmentTypeId: equipmentType.id,
+          description: pending.description,
+          etasEfficiency: pending.etasEfficiency,
+          cop: pending.cop,
+          seer: pending.seer,
+          scop: pending.scop,
+          powerMin: pending.powerMin,
+          powerMax: pending.powerMax,
+          temperatureMin: pending.temperatureMin,
+          temperatureMax: pending.temperatureMax,
+          certifications: pending.certifications,
+          maprimeRenovEligible: pending.maprimeRenovEligible,
+          noiseLevel: pending.noiseLevel,
+          energyClass: pending.energyClass,
+          technicalSheet: pending.technicalSheet,
+          imageUrl: pending.imageUrl,
+          edibatecCode: pending.edibatecCode,
+          edibatecRawData: pending.edibatecRawData,
+          isActive: true,
+        })
+        .returning();
+    }
 
     // Update pending equipment status
     await db
@@ -453,8 +493,8 @@ export class DatabaseStorage implements IStorage {
 
     return { 
       success: true, 
-      equipmentId: newEquipment.id,
-      message: "Equipment approved successfully" 
+      equipmentId: resultEquipment.id,
+      message: isUpdate ? "Equipment updated successfully" : "Equipment approved successfully" 
     };
   }
 

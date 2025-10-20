@@ -40,6 +40,7 @@ interface PendingEquipment {
   scrapedAt: string;
   reviewedAt: string | null;
   rejectionReason: string | null;
+  existingEquipmentId: string | null;
 }
 
 function PendingEquipmentCard({ equipment, onApprove, onReject, isProcessing }: {
@@ -52,9 +53,14 @@ function PendingEquipmentCard({ equipment, onApprove, onReject, isProcessing }: 
     <Card data-testid={`card-pending-${equipment.id}`}>
       <CardHeader>
         <div className="flex items-start justify-between">
-          <div>
+          <div className="space-y-1">
             <CardTitle className="text-lg">{equipment.brandName} - {equipment.model}</CardTitle>
             <CardDescription>{equipment.equipmentTypeName}</CardDescription>
+            {equipment.existingEquipmentId && (
+              <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">
+                Mise à jour
+              </Badge>
+            )}
           </div>
           <Badge variant="secondary" data-testid={`status-${equipment.id}`}>
             {equipment.status}
