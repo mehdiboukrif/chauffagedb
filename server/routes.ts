@@ -5,6 +5,10 @@ import { storage } from "./storage";
 import { insertEquipmentSchema, insertBrandSchema, insertEquipmentTypeSchema } from "@shared/schema";
 import { authenticateAdmin, generateAdminToken, revokeAdminToken, type AdminRequest } from "./middleware/auth-admin";
 import { googleSheetsService } from "./services/google-sheets";
+import { edibatecScraper } from "./services/edibatec-scraper";
+import { db } from "./db";
+import { scrapingLogs, equipmentPending } from "@shared/schema";
+import { desc, eq } from "drizzle-orm";
 
 const equipmentFiltersSchema = z.object({
   search: z.string().optional(),
@@ -287,6 +291,117 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       res.status(500).json({ 
         message: error instanceof Error ? error.message : "Import failed" 
+      });
+    }
+  });
+
+  // Admin scraping routes
+  app.post("/api/admin/scraping/edibatec", authenticateAdmin, async (req: AdminRequest, res) => {
+    try {
+      const schema = z.object({
+        edibatecCodes: z.array(z.string()).optional(),
+        maxItems: z.number().optional(),
+        skipExisting: z.boolean().optional(),
+      });
+
+      const { edibatecCodes, maxItems, skipExisting } = schema.parse(req.body);
+      
+      // If no codes provided, fetch from Edibatec search pages
+      const codes = edibatecCodes || await edibatecScraper.getHeatPumpCodes(maxItems);
+      
+      if (codes.length === 0) {
+        return res.status(400).json({ message: "No equipment codes to scrape" });
+      }
+
+      const logId = await edibatecScraper.scrapeProducts(
+        codes,
+        { maxItems, skipExisting },
+        'admin',
+        'admin' // TODO: Add username support when multi-admin system is implemented
+      );
+
+      res.status(200).json({ 
+        message: `Scraping initiated for ${codes.length} products`,
+        scrapingLogId: logId,
+      });
+    } catch (error) {
+      res.status(500).json({ 
+        message: error instanceof Error ? error.message : "Scraping failed" 
+      });
+    }
+  });
+
+  // Get scraping logs (admin only)
+  app.get("/api/admin/scraping/logs", authenticateAdmin, async (req, res) => {
+    try {
+      const schema = z.object({
+        limit: z.coerce.number().optional().default(50),
+        offset: z.coerce.number().optional().default(0),
+      });
+
+      const { limit, offset } = schema.parse(req.query);
+
+      const logs = await db.query.scrapingLogs.findMany({
+        orderBy: [desc(scrapingLogs.startedAt)],
+        limit,
+        offset,
+      });
+
+      res.json(logs);
+    } catch (error) {
+      res.status(500).json({ 
+        message: error instanceof Error ? error.message : "Failed to fetch scraping logs" 
+      });
+    }
+  });
+
+  // Get single scraping log with equipment (admin only)
+  app.get("/api/admin/scraping/logs/:id", authenticateAdmin, async (req, res) => {
+    try {
+      const log = await db.query.scrapingLogs.findFirst({
+        where: eq(scrapingLogs.id, req.params.id),
+      });
+
+      if (!log) {
+        return res.status(404).json({ message: "Scraping log not found" });
+      }
+
+      // Get equipment associated with this log
+      const equipment = await db.query.equipmentPending.findMany({
+        where: eq(equipmentPending.scrapingLogId, req.params.id),
+        orderBy: [desc(equipmentPending.scrapedAt)],
+      });
+
+      res.json({ log, equipment });
+    } catch (error) {
+      res.status(500).json({ 
+        message: error instanceof Error ? error.message : "Failed to fetch scraping log" 
+      });
+    }
+  });
+
+  // Get pending equipment (admin only)
+  app.get("/api/admin/equipment-pending", authenticateAdmin, async (req, res) => {
+    try {
+      const schema = z.object({
+        status: z.enum(['pending', 'approved', 'rejected']).optional(),
+        limit: z.coerce.number().optional().default(50),
+        offset: z.coerce.number().optional().default(0),
+      });
+
+      const { status, limit, offset } = schema.parse(req.query);
+
+      const pendingEquipment = await db.query.equipmentPending.findMany({
+        where: status ? eq(equipmentPending.status, status) : undefined,
+        orderBy: [desc(equipmentPending.scrapedAt)],
+        limit,
+        offset,
+      });
+
+      res.json(pendingEquipment);
+    } catch (error) {
+      res.status(500).json({ 
+        message: error instanceof Error ? error.message : "Failed to fetch pending equipment" 
       });
     }
   });
