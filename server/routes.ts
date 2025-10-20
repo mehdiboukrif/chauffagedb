@@ -5,7 +5,6 @@ import { storage } from "./storage";
 import { insertEquipmentSchema, insertBrandSchema, insertEquipmentTypeSchema } from "@shared/schema";
 import { authenticateAdmin, generateAdminToken, revokeAdminToken, type AdminRequest } from "./middleware/auth-admin";
 import { googleSheetsService } from "./services/google-sheets";
-import { edibatecScraper } from "./services/edibatec-scraper";
 import { db } from "./db";
 import { scrapingLogs, equipmentPending } from "@shared/schema";
 import { desc, eq } from "drizzle-orm";
@@ -295,42 +294,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Admin scraping routes
-  app.post("/api/admin/scraping/edibatec", authenticateAdmin, async (req: AdminRequest, res) => {
-    try {
-      const schema = z.object({
-        edibatecCodes: z.array(z.string()).optional(),
-        maxItems: z.number().optional(),
-        skipExisting: z.boolean().optional(),
-      });
-
-      const { edibatecCodes, maxItems, skipExisting } = schema.parse(req.body);
-      
-      // If no codes provided, fetch from Edibatec search pages
-      const codes = edibatecCodes || await edibatecScraper.getHeatPumpCodes(maxItems);
-      
-      if (codes.length === 0) {
-        return res.status(400).json({ message: "No equipment codes to scrape" });
-      }
-
-      const logId = await edibatecScraper.scrapeProducts(
-        codes,
-        { maxItems, skipExisting },
-        'admin',
-        'admin' // TODO: Add username support when multi-admin system is implemented
-      );
-
-      res.status(200).json({ 
-        message: `Scraping initiated for ${codes.length} products`,
-        scrapingLogId: logId,
-      });
-    } catch (error) {
-      res.status(500).json({ 
-        message: error instanceof Error ? error.message : "Scraping failed" 
-      });
-    }
-  });
-
   // Get scraping logs (admin only)
   app.get("/api/admin/scraping/logs", authenticateAdmin, async (req, res) => {
     try {
@@ -431,6 +394,37 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       res.status(500).json({ 
         message: error instanceof Error ? error.message : "Failed to reject equipment" 
+      });
+    }
+  });
+
+  // Scrape Edibatec equipment (admin only)
+  app.post("/api/admin/scrape-edibatec", authenticateAdmin, async (req: AdminRequest, res) => {
+    try {
+      const schema = z.object({
+        codes: z.array(z.string()).min(1, "At least one code is required"),
+        maxItems: z.number().optional(),
+        skipExisting: z.boolean().optional().default(true),
+      });
+      const { codes, maxItems, skipExisting } = schema.parse(req.body);
+
+      const { edibatecScraper } = await import('./services/edibatec-scraper');
+      
+      const logId = await edibatecScraper.scrapeProducts(
+        codes,
+        { maxItems, skipExisting },
+        'admin',
+        req.user?.username
+      );
+
+      res.json({ 
+        success: true, 
+        message: "Scraping initiated successfully",
+        scrapingLogId: logId
+      });
+    } catch (error) {
+      res.status(500).json({ 
+        message: error instanceof Error ? error.message : "Failed to start scraping" 
       });
     }
   });

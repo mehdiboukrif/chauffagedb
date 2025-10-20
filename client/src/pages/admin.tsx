@@ -149,6 +149,7 @@ export default function Admin() {
   const [isImporting, setIsImporting] = useState(false);
   const [importProgress, setImportProgress] = useState(0);
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
+  const [edibatecCodes, setEdibatecCodes] = useState("");
 
   const token = localStorage.getItem("admin-token");
 
@@ -218,6 +219,37 @@ export default function Admin() {
       toast({
         title: "Erreur",
         description: error instanceof Error ? error.message : "Erreur lors du rejet",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Edibatec scraping mutation
+  const scrapeMutation = useMutation({
+    mutationFn: async (codes: string[]) => {
+      const response = await fetch('/api/admin/scrape-edibatec', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ codes, skipExisting: true }),
+      });
+      if (!response.ok) throw new Error('Failed to start scraping');
+      return response.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/equipment-pending'] });
+      toast({
+        title: "Scraping lancé",
+        description: `Le scraping a été lancé avec succès. ID: ${data.scrapingLogId}`,
+      });
+      setEdibatecCodes("");
+    },
+    onError: (error) => {
+      toast({
+        title: "Erreur",
+        description: error instanceof Error ? error.message : "Erreur lors du lancement du scraping",
         variant: "destructive",
       });
     },
@@ -320,6 +352,35 @@ export default function Admin() {
       setIsImporting(false);
       setImportProgress(100);
     }
+  };
+
+  const handleScrape = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!edibatecCodes.trim()) {
+      toast({
+        title: "Erreur",
+        description: "Veuillez saisir au moins un code Edibatec",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    // Parse codes from textarea (one per line, trim whitespace)
+    const codes = edibatecCodes
+      .split('\n')
+      .map(code => code.trim())
+      .filter(code => code.length > 0);
+
+    if (codes.length === 0) {
+      toast({
+        title: "Erreur",
+        description: "Aucun code valide trouvé",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    scrapeMutation.mutate(codes);
   };
 
   return (
@@ -439,6 +500,47 @@ export default function Admin() {
                 </Alert>
               </div>
             )}
+          </CardContent>
+        </Card>
+
+        {/* Edibatec Scraping Section */}
+        <Card className="mt-6">
+          <CardHeader>
+            <CardTitle className="flex items-center space-x-2">
+              <Download className="h-5 w-5" />
+              <span>Scraping Edibatec</span>
+            </CardTitle>
+            <CardDescription>
+              Importer des équipements depuis la base Edibatec
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleScrape} className="space-y-6">
+              <div className="space-y-2">
+                <Label htmlFor="edibatec-codes">Codes Edibatec</Label>
+                <Textarea
+                  id="edibatec-codes"
+                  value={edibatecCodes}
+                  onChange={(e) => setEdibatecCodes(e.target.value)}
+                  placeholder="SYSTHER_34_LA25TU&#10;SYSTHER_35_LA30TU&#10;..."
+                  rows={6}
+                  data-testid="input-edibatec-codes"
+                  disabled={scrapeMutation.isPending}
+                />
+                <p className="text-sm text-muted-foreground">
+                  Entrez un code Edibatec par ligne. Exemple : SYSTHER_34_LA25TU
+                </p>
+              </div>
+
+              <Button 
+                type="submit" 
+                disabled={scrapeMutation.isPending}
+                data-testid="button-start-scraping"
+                className="w-full"
+              >
+                {scrapeMutation.isPending ? "Scraping en cours..." : "Lancer le scraping"}
+              </Button>
+            </form>
           </CardContent>
         </Card>
 
