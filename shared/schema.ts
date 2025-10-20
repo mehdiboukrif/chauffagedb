@@ -52,6 +52,7 @@ export const equipment = pgTable("equipment", {
   // Pricing
   priceMin: decimal("price_min", { precision: 10, scale: 2 }), // EUR
   priceMax: decimal("price_max", { precision: 10, scale: 2 }), // EUR
+  averagePrice: decimal("average_price", { precision: 10, scale: 2 }), // EUR - calculated from user reports
   
   // Installation and compatibility
   installationType: text("installation_type"), // "wall-mounted", "floor-standing", etc.
@@ -92,6 +93,23 @@ export const comparisons = pgTable("comparisons", {
   isPublic: boolean("is_public").default(false),
   createdAt: timestamp("created_at").defaultNow(),
 });
+
+// Collaborative pricing system
+export const priceReports = pgTable("price_reports", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  equipmentId: varchar("equipment_id").notNull().references(() => equipment.id),
+  userId: varchar("user_id").references(() => users.id), // Optional: anonymous reports allowed
+  price: decimal("price", { precision: 10, scale: 2 }).notNull(), // EUR
+  source: text("source"), // "installer", "online_store", "manufacturer", "other"
+  location: text("location"), // City or region where price was observed
+  notes: text("notes"), // Optional context about the price
+  includesInstallation: boolean("includes_installation").default(false),
+  reportedAt: timestamp("reported_at").defaultNow(),
+  isVerified: boolean("is_verified").default(false), // Admin can verify legitimate reports
+}, (table) => ({
+  equipmentIdIdx: index("price_reports_equipment_id_idx").on(table.equipmentId),
+  reportedAtIdx: index("price_reports_reported_at_idx").on(table.reportedAt.desc()),
+}));
 
 // Scraping system tables
 export const scrapingLogs = pgTable("scraping_logs", {
@@ -207,6 +225,13 @@ export const insertComparisonSchema = createInsertSchema(comparisons).pick({
   isPublic: true,
 });
 
+export const insertPriceReportSchema = createInsertSchema(priceReports).omit({
+  id: true,
+  equipmentId: true, // Set from URL params
+  reportedAt: true,
+  isVerified: true,
+});
+
 export const insertEquipmentPendingSchema = createInsertSchema(equipmentPending).omit({
   id: true,
   scrapedAt: true,
@@ -244,6 +269,9 @@ export type InsertUserFavorite = z.infer<typeof insertUserFavoriteSchema>;
 
 export type Comparison = typeof comparisons.$inferSelect;
 export type InsertComparison = z.infer<typeof insertComparisonSchema>;
+
+export type PriceReport = typeof priceReports.$inferSelect;
+export type InsertPriceReport = z.infer<typeof insertPriceReportSchema>;
 
 export type EquipmentPending = typeof equipmentPending.$inferSelect;
 export type InsertEquipmentPending = z.infer<typeof insertEquipmentPendingSchema>;

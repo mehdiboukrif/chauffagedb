@@ -92,6 +92,36 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Price reports routes
+  app.get("/api/equipment/:id/price-reports", async (req, res) => {
+    try {
+      const reports = await storage.getPriceReports(req.params.id);
+      res.json(reports);
+    } catch (error) {
+      res.status(500).json({ 
+        message: error instanceof Error ? error.message : "Failed to fetch price reports" 
+      });
+    }
+  });
+
+  app.post("/api/equipment/:id/price-reports", async (req, res) => {
+    try {
+      const { insertPriceReportSchema } = await import("@shared/schema");
+      const parsed = insertPriceReportSchema.parse(req.body);
+      // Set equipmentId from path params after parsing to prevent override
+      const reportData = {
+        ...parsed,
+        equipmentId: req.params.id,
+      };
+      const report = await storage.createPriceReport(reportData);
+      res.status(201).json(report);
+    } catch (error) {
+      res.status(400).json({ 
+        message: error instanceof Error ? error.message : "Failed to create price report" 
+      });
+    }
+  });
+
   // Brands routes
   app.get("/api/brands", async (req, res) => {
     try {

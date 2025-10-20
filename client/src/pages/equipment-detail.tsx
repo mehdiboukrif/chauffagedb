@@ -1,16 +1,25 @@
 import { useParams, Link } from "wouter";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { ArrowLeft, Heart, Plus, Star, CheckCircle, ExternalLink } from "lucide-react";
-import { type EquipmentWithRelations } from "@shared/schema";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { ArrowLeft, Heart, Plus, Star, CheckCircle, ExternalLink, DollarSign, Users } from "lucide-react";
+import { type EquipmentWithRelations, type PriceReport } from "@shared/schema";
 import { useFavorites } from "@/hooks/use-favorites";
 import { useComparison } from "@/hooks/use-comparison";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
+import { useState } from "react";
 
 export default function EquipmentDetail() {
   const params = useParams<{ id: string }>();
   const equipmentId = params?.id;
+  const { toast } = useToast();
+  const [showPriceForm, setShowPriceForm] = useState(false);
+  const [priceFormData, setPriceFormData] = useState({ price: '', location: '', notes: '' });
   
   const { favorites, toggleFavorite } = useFavorites("temp-user-id"); // TODO: Replace with actual user ID
   const { comparison, addToComparison, removeFromComparison } = useComparison();
@@ -24,6 +33,45 @@ export default function EquipmentDetail() {
       return response.json();
     },
     enabled: !!equipmentId,
+  });
+
+  const { data: priceReports = [] } = useQuery<PriceReport[]>({
+    queryKey: ['/api/equipment', equipmentId, 'price-reports'],
+    enabled: !!equipmentId,
+  });
+
+  const submitPriceMutation = useMutation({
+    mutationFn: async (data: { price: string; location?: string; notes?: string }) => {
+      if (!equipmentId) throw new Error('Equipment ID required');
+      const response = await fetch(`/api/equipment/${equipmentId}/price-reports`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ 
+          price: data.price, 
+          location: data.location || null,
+          notes: data.notes || null
+        }),
+      });
+      if (!response.ok) throw new Error('Failed to submit price report');
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/equipment', equipmentId] });
+      queryClient.invalidateQueries({ queryKey: ['/api/equipment', equipmentId, 'price-reports'] });
+      setPriceFormData({ price: '', location: '', notes: '' });
+      setShowPriceForm(false);
+      toast({
+        title: "Prix soumis",
+        description: "Merci pour votre contribution à la communauté !",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Erreur",
+        description: error instanceof Error ? error.message : "Impossible de soumettre le prix",
+        variant: "destructive",
+      });
+    },
   });
 
   if (isLoading) {
@@ -295,6 +343,115 @@ export default function EquipmentDetail() {
                           <Star key={i} className="h-3 w-3 fill-current text-chart-2" />
                         ))}
                       </div>
+                    </div>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Community Pricing */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Users className="h-5 w-5" />
+                  Prix communautaire
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {equipment.averagePrice && (
+                  <div className="bg-primary/10 border border-primary/20 rounded-lg p-4">
+                    <div className="text-sm text-muted-foreground mb-1">Prix moyen observé</div>
+                    <div className="text-2xl font-bold text-primary" data-testid="text-average-price">
+                      {parseFloat(equipment.averagePrice).toLocaleString()} €
+                    </div>
+                    <div className="text-xs text-muted-foreground mt-1">
+                      Basé sur {priceReports.length} rapport{priceReports.length > 1 ? 's' : ''}
+                    </div>
+                  </div>
+                )}
+                
+                {!showPriceForm ? (
+                  <Button 
+                    className="w-full" 
+                    variant="outline"
+                    onClick={() => setShowPriceForm(true)}
+                    data-testid="button-show-price-form"
+                  >
+                    <DollarSign className="mr-2 h-4 w-4" />
+                    Signaler un prix
+                  </Button>
+                ) : (
+                  <div className="space-y-3 border border-border rounded-lg p-4">
+                    <div>
+                      <Label htmlFor="price">Prix observé (€) *</Label>
+                      <Input
+                        id="price"
+                        type="number"
+                        placeholder="Ex: 5000"
+                        value={priceFormData.price}
+                        onChange={(e) => setPriceFormData({ ...priceFormData, price: e.target.value })}
+                        data-testid="input-price"
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="location">Localisation</Label>
+                      <Input
+                        id="location"
+                        placeholder="Ex: Paris"
+                        value={priceFormData.location}
+                        onChange={(e) => setPriceFormData({ ...priceFormData, location: e.target.value })}
+                        data-testid="input-location"
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="notes">Notes (facultatif)</Label>
+                      <Textarea
+                        id="notes"
+                        placeholder="Contexte, source du prix..."
+                        value={priceFormData.notes}
+                        onChange={(e) => setPriceFormData({ ...priceFormData, notes: e.target.value })}
+                        rows={2}
+                        data-testid="textarea-notes"
+                      />
+                    </div>
+                    <div className="flex gap-2">
+                      <Button
+                        onClick={() => submitPriceMutation.mutate(priceFormData)}
+                        disabled={!priceFormData.price || submitPriceMutation.isPending}
+                        data-testid="button-submit-price"
+                        className="flex-1"
+                      >
+                        {submitPriceMutation.isPending ? 'Envoi...' : 'Soumettre'}
+                      </Button>
+                      <Button
+                        variant="outline"
+                        onClick={() => {
+                          setShowPriceForm(false);
+                          setPriceFormData({ price: '', location: '', notes: '' });
+                        }}
+                        data-testid="button-cancel-price"
+                      >
+                        Annuler
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
+                {priceReports.length > 0 && (
+                  <div className="pt-4 border-t border-border">
+                    <div className="text-sm font-medium mb-2">Derniers rapports</div>
+                    <div className="space-y-2">
+                      {priceReports.slice(0, 3).map((report) => (
+                        <div key={report.id} className="text-sm flex justify-between items-center" data-testid={`price-report-${report.id}`}>
+                          <div>
+                            <span className="font-semibold">{parseFloat(report.price || '0').toLocaleString()} €</span>
+                            {report.location && <span className="text-muted-foreground ml-2">• {report.location}</span>}
+                          </div>
+                          <span className="text-xs text-muted-foreground">
+                            {report.reportedAt ? new Date(report.reportedAt).toLocaleDateString() : 'Date inconnue'}
+                          </span>
+                        </div>
+                      ))}
                     </div>
                   </div>
                 )}

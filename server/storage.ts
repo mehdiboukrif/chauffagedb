@@ -6,6 +6,7 @@ import {
   comparisons,
   users,
   equipmentPending,
+  priceReports,
   type Equipment, 
   type InsertEquipment,
   type Brand,
@@ -19,7 +20,9 @@ import {
   type Comparison,
   type InsertComparison,
   type EquipmentWithRelations,
-  type EquipmentPending
+  type EquipmentPending,
+  type PriceReport,
+  type InsertPriceReport
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, ilike, gte, lte, inArray, desc, asc, sql } from "drizzle-orm";
@@ -63,6 +66,10 @@ export interface IStorage {
   // Pending equipment approval
   approvePendingEquipment(id: string): Promise<{ success: boolean; equipmentId?: string; message: string }>;
   rejectPendingEquipment(id: string, rejectionReason?: string): Promise<{ success: boolean; message: string }>;
+
+  // Price reports
+  getPriceReports(equipmentId: string): Promise<PriceReport[]>;
+  createPriceReport(priceReport: InsertPriceReport): Promise<PriceReport>;
 }
 
 export interface EquipmentFilters {
@@ -527,8 +534,49 @@ export class DatabaseStorage implements IStorage {
     };
   }
 
+  async getPriceReports(equipmentId: string): Promise<PriceReport[]> {
+    const reports = await db
+      .select()
+      .from(priceReports)
+      .where(eq(priceReports.equipmentId, equipmentId))
+      .orderBy(desc(priceReports.reportedAt));
+    return reports;
+  }
+
+  async createPriceReport(insertPriceReport: InsertPriceReport): Promise<PriceReport> {
+    // Insert the price report
+    const [report] = await db
+      .insert(priceReports)
+      .values(insertPriceReport)
+      .returning();
+
+    // Recalculate average price for the equipment
+    const { equipmentId } = insertPriceReport;
+    
+    // Get all price reports for this equipment
+    const allReports = await db
+      .select()
+      .from(priceReports)
+      .where(eq(priceReports.equipmentId, equipmentId));
+
+    if (allReports.length > 0) {
+      // Calculate average price
+      const total = allReports.reduce((sum, r) => sum + parseFloat(r.price || '0'), 0);
+      const average = total / allReports.length;
+
+      // Update equipment with average price
+      await db
+        .update(equipment)
+        .set({ averagePrice: average.toFixed(2) })
+        .where(eq(equipment.id, equipmentId));
+    }
+
+    return report;
+  }
+
   async clearAllData(): Promise<void> {
     // Delete in order to respect foreign key constraints
+    await db.delete(priceReports);
     await db.delete(userFavorites);
     await db.delete(comparisons);
     await db.delete(equipment);
