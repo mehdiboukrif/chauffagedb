@@ -5,6 +5,7 @@ import {
   userFavorites,
   comparisons,
   users,
+  equipmentPending,
   type Equipment, 
   type InsertEquipment,
   type Brand,
@@ -17,7 +18,8 @@ import {
   type InsertUserFavorite,
   type Comparison,
   type InsertComparison,
-  type EquipmentWithRelations
+  type EquipmentWithRelations,
+  type EquipmentPending
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, ilike, gte, lte, inArray, desc, asc, sql } from "drizzle-orm";
@@ -57,6 +59,10 @@ export interface IStorage {
   getComparisonById(id: string): Promise<Comparison | undefined>;
   createComparison(comparison: InsertComparison): Promise<Comparison>;
   deleteComparison(id: string): Promise<void>;
+
+  // Pending equipment approval
+  approvePendingEquipment(id: string): Promise<{ success: boolean; equipmentId?: string; message: string }>;
+  rejectPendingEquipment(id: string, rejectionReason?: string): Promise<{ success: boolean; message: string }>;
 }
 
 export interface EquipmentFilters {
@@ -361,6 +367,124 @@ export class DatabaseStorage implements IStorage {
     await db
       .delete(comparisons)
       .where(eq(comparisons.id, id));
+  }
+
+  async approvePendingEquipment(id: string): Promise<{ success: boolean; equipmentId?: string; message: string }> {
+    const [pending] = await db
+      .select()
+      .from(equipmentPending)
+      .where(eq(equipmentPending.id, id));
+
+    if (!pending) {
+      return { success: false, message: "Equipment not found" };
+    }
+
+    if (pending.status !== 'pending') {
+      return { success: false, message: `Equipment already ${pending.status}` };
+    }
+
+    // Find or create brand
+    let [brand] = await db
+      .select()
+      .from(brands)
+      .where(eq(brands.name, pending.brandName));
+
+    if (!brand) {
+      [brand] = await db
+        .insert(brands)
+        .values({ name: pending.brandName })
+        .returning();
+    }
+
+    // Find or create equipment type
+    let [equipmentType] = await db
+      .select()
+      .from(equipmentTypes)
+      .where(eq(equipmentTypes.name, pending.equipmentTypeName));
+
+    if (!equipmentType) {
+      const color = pending.equipmentTypeName.includes('PAC') ? 'blue' : 
+                    pending.equipmentTypeName.includes('gaz') ? 'orange' : 'green';
+      [equipmentType] = await db
+        .insert(equipmentTypes)
+        .values({ 
+          name: pending.equipmentTypeName,
+          color: color as 'blue' | 'orange' | 'green'
+        })
+        .returning();
+    }
+
+    // Create equipment in main table
+    const [newEquipment] = await db
+      .insert(equipment)
+      .values({
+        model: pending.model,
+        brandId: brand.id,
+        equipmentTypeId: equipmentType.id,
+        description: pending.description,
+        etasEfficiency: pending.etasEfficiency,
+        cop: pending.cop,
+        seer: pending.seer,
+        scop: pending.scop,
+        powerMin: pending.powerMin,
+        powerMax: pending.powerMax,
+        temperatureMin: pending.temperatureMin,
+        temperatureMax: pending.temperatureMax,
+        certifications: pending.certifications,
+        maprimeRenovEligible: pending.maprimeRenovEligible,
+        noiseLevel: pending.noiseLevel,
+        energyClass: pending.energyClass,
+        technicalSheet: pending.technicalSheet,
+        imageUrl: pending.imageUrl,
+        edibatecCode: pending.edibatecCode,
+        edibatecRawData: pending.edibatecRawData,
+        isActive: true,
+      })
+      .returning();
+
+    // Update pending equipment status
+    await db
+      .update(equipmentPending)
+      .set({ 
+        status: 'approved',
+        reviewedAt: new Date(),
+      })
+      .where(eq(equipmentPending.id, id));
+
+    return { 
+      success: true, 
+      equipmentId: newEquipment.id,
+      message: "Equipment approved successfully" 
+    };
+  }
+
+  async rejectPendingEquipment(id: string, rejectionReason?: string): Promise<{ success: boolean; message: string }> {
+    const [pending] = await db
+      .select()
+      .from(equipmentPending)
+      .where(eq(equipmentPending.id, id));
+
+    if (!pending) {
+      return { success: false, message: "Equipment not found" };
+    }
+
+    if (pending.status !== 'pending') {
+      return { success: false, message: `Equipment already ${pending.status}` };
+    }
+
+    await db
+      .update(equipmentPending)
+      .set({ 
+        status: 'rejected',
+        reviewedAt: new Date(),
+        rejectionReason,
+      })
+      .where(eq(equipmentPending.id, id));
+
+    return { 
+      success: true, 
+      message: "Equipment rejected successfully" 
+    };
   }
 
   async clearAllData(): Promise<void> {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -9,14 +10,134 @@ import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
-import { LogOut, Upload, Database, ExternalLink } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { LogOut, Upload, Database, ExternalLink, Check, X, FileText, Thermometer, Zap } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { apiRequest, queryClient } from "@/lib/queryClient";
 
 interface ImportResult {
   success: boolean;
   message: string;
   imported: number;
   errors: string[];
+}
+
+interface PendingEquipment {
+  id: string;
+  edibatecCode: string | null;
+  brandName: string;
+  model: string;
+  equipmentTypeName: string;
+  description: string | null;
+  cop: number | null;
+  etasEfficiency: number | null;
+  powerMin: number | null;
+  powerMax: number | null;
+  temperatureMax: number | null;
+  certifications: string[] | null;
+  maprimeRenovEligible: boolean;
+  status: 'pending' | 'approved' | 'rejected';
+  scrapedAt: string;
+  reviewedAt: string | null;
+  rejectionReason: string | null;
+}
+
+function PendingEquipmentCard({ equipment, onApprove, onReject, isProcessing }: {
+  equipment: PendingEquipment;
+  onApprove: (id: string) => void;
+  onReject: (id: string) => void;
+  isProcessing: boolean;
+}) {
+  return (
+    <Card data-testid={`card-pending-${equipment.id}`}>
+      <CardHeader>
+        <div className="flex items-start justify-between">
+          <div>
+            <CardTitle className="text-lg">{equipment.brandName} - {equipment.model}</CardTitle>
+            <CardDescription>{equipment.equipmentTypeName}</CardDescription>
+          </div>
+          <Badge variant="secondary" data-testid={`status-${equipment.id}`}>
+            {equipment.status}
+          </Badge>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {equipment.description && (
+          <p className="text-sm text-muted-foreground">{equipment.description}</p>
+        )}
+        
+        <div className="grid grid-cols-2 gap-4">
+          {equipment.cop !== null && (
+            <div className="flex items-center space-x-2">
+              <Thermometer className="h-4 w-4 text-muted-foreground" />
+              <span className="text-sm">COP: {equipment.cop}</span>
+            </div>
+          )}
+          {equipment.etasEfficiency !== null && (
+            <div className="flex items-center space-x-2">
+              <Zap className="h-4 w-4 text-muted-foreground" />
+              <span className="text-sm">ETAS: {equipment.etasEfficiency}%</span>
+            </div>
+          )}
+          {equipment.powerMin !== null && equipment.powerMax !== null && (
+            <div className="text-sm">
+              Puissance: {equipment.powerMin}-{equipment.powerMax} kW
+            </div>
+          )}
+          {equipment.temperatureMax !== null && (
+            <div className="text-sm">
+              Temp max: {equipment.temperatureMax}°C
+            </div>
+          )}
+        </div>
+
+        {equipment.certifications && equipment.certifications.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {equipment.certifications.map((cert) => (
+              <Badge key={cert} variant="outline">{cert}</Badge>
+            ))}
+          </div>
+        )}
+
+        {equipment.maprimeRenovEligible && (
+          <Badge className="bg-green-100 text-green-800 hover:bg-green-100">
+            Éligible MaPrimeRénov'
+          </Badge>
+        )}
+
+        {equipment.edibatecCode && (
+          <div className="flex items-center space-x-2 text-xs text-muted-foreground">
+            <FileText className="h-3 w-3" />
+            <span>Code Edibatec: {equipment.edibatecCode}</span>
+          </div>
+        )}
+
+        <Separator />
+
+        <div className="flex justify-end space-x-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => onReject(equipment.id)}
+            disabled={isProcessing}
+            data-testid={`button-reject-${equipment.id}`}
+          >
+            <X className="h-4 w-4 mr-1" />
+            Rejeter
+          </Button>
+          <Button
+            size="sm"
+            onClick={() => onApprove(equipment.id)}
+            disabled={isProcessing}
+            data-testid={`button-approve-${equipment.id}`}
+          >
+            <Check className="h-4 w-4 mr-1" />
+            Approuver
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  );
 }
 
 export default function Admin() {
@@ -28,6 +149,79 @@ export default function Admin() {
   const [isImporting, setIsImporting] = useState(false);
   const [importProgress, setImportProgress] = useState(0);
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
+
+  const token = localStorage.getItem("admin-token");
+
+  // Fetch pending equipment
+  const { data: pendingEquipment = [], isLoading: isLoadingPending } = useQuery<PendingEquipment[]>({
+    queryKey: ['/api/admin/equipment-pending'],
+    queryFn: async () => {
+      const response = await fetch('/api/admin/equipment-pending?status=pending', {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+      });
+      if (!response.ok) throw new Error('Failed to fetch pending equipment');
+      return response.json();
+    },
+    enabled: !!token,
+  });
+
+  // Approve mutation
+  const approveMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const response = await fetch(`/api/admin/equipment-pending/${id}/approve`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+      });
+      if (!response.ok) throw new Error('Failed to approve equipment');
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/equipment-pending'] });
+      toast({
+        title: "Approuvé",
+        description: "L'équipement a été approuvé avec succès",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Erreur",
+        description: error instanceof Error ? error.message : "Erreur lors de l'approbation",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Reject mutation
+  const rejectMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const response = await fetch(`/api/admin/equipment-pending/${id}/reject`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+      });
+      if (!response.ok) throw new Error('Failed to reject equipment');
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/equipment-pending'] });
+      toast({
+        title: "Rejeté",
+        description: "L'équipement a été rejeté",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Erreur",
+        description: error instanceof Error ? error.message : "Erreur lors du rejet",
+        variant: "destructive",
+      });
+    },
+  });
 
   useEffect(() => {
     const token = localStorage.getItem("admin-token");
@@ -243,6 +437,47 @@ export default function Admin() {
                     </div>
                   </AlertDescription>
                 </Alert>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Pending Equipment */}
+        <Card className="mt-6">
+          <CardHeader>
+            <CardTitle className="flex items-center space-x-2">
+              <Database className="h-5 w-5" />
+              <span>Équipements en attente de validation</span>
+              {pendingEquipment.length > 0 && (
+                <Badge variant="secondary" data-testid="badge-pending-count">
+                  {pendingEquipment.length}
+                </Badge>
+              )}
+            </CardTitle>
+            <CardDescription>
+              Validez ou rejetez les équipements scrapés depuis Edibatec
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {isLoadingPending ? (
+              <div className="text-center py-8 text-muted-foreground">
+                Chargement des équipements en attente...
+              </div>
+            ) : pendingEquipment.length === 0 ? (
+              <div className="text-center py-8 text-muted-foreground">
+                Aucun équipement en attente de validation
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {pendingEquipment.map((equipment) => (
+                  <PendingEquipmentCard
+                    key={equipment.id}
+                    equipment={equipment}
+                    onApprove={approveMutation.mutate}
+                    onReject={rejectMutation.mutate}
+                    isProcessing={approveMutation.isPending || rejectMutation.isPending}
+                  />
+                ))}
               </div>
             )}
           </CardContent>

@@ -406,6 +406,35 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Approve pending equipment (admin only)
+  app.post("/api/admin/equipment-pending/:id/approve", authenticateAdmin, async (req: AdminRequest, res) => {
+    try {
+      const result = await storage.approvePendingEquipment(req.params.id);
+      res.json(result);
+    } catch (error) {
+      res.status(500).json({ 
+        message: error instanceof Error ? error.message : "Failed to approve equipment" 
+      });
+    }
+  });
+
+  // Reject pending equipment (admin only)
+  app.post("/api/admin/equipment-pending/:id/reject", authenticateAdmin, async (req: AdminRequest, res) => {
+    try {
+      const schema = z.object({
+        rejectionReason: z.string().optional(),
+      });
+      const { rejectionReason } = schema.parse(req.body);
+
+      const result = await storage.rejectPendingEquipment(req.params.id, rejectionReason);
+      res.json(result);
+    } catch (error) {
+      res.status(500).json({ 
+        message: error instanceof Error ? error.message : "Failed to reject equipment" 
+      });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }
