@@ -104,25 +104,26 @@ export default function Home() {
       <Header />
       
       <div className="flex h-[calc(100vh-3.5rem)] sm:h-[calc(100vh-4rem)]">
-        {/* Desktop Sidebar */}
-        <div className="hidden md:block">
+        {/* Filter Sidebar - adapts to mobile/desktop automatically */}
+        {!isMobile && (
           <FilterSidebar
             filters={filters}
             brands={brands}
             equipmentTypes={equipmentTypes}
             onFilterChange={handleFilterChange}
           />
-        </div>
-
-        {/* Mobile Filter Sheet */}
-        <FilterSidebar
-          filters={filters}
-          brands={brands}
-          equipmentTypes={equipmentTypes}
-          onFilterChange={handleFilterChange}
-          isMobileOpen={mobileFiltersOpen}
-          onMobileOpenChange={setMobileFiltersOpen}
-        />
+        )}
+        
+        {isMobile && (
+          <FilterSidebar
+            filters={filters}
+            brands={brands}
+            equipmentTypes={equipmentTypes}
+            onFilterChange={handleFilterChange}
+            isMobileOpen={mobileFiltersOpen}
+            onMobileOpenChange={setMobileFiltersOpen}
+          />
+        )}
         
         <main className="flex-1 overflow-y-auto relative">
           <div className="p-3 sm:p-6">
