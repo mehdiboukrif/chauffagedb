@@ -6,9 +6,11 @@ import EquipmentCard from "@/components/equipment-card";
 import ComparisonPanel from "@/components/comparison-panel";
 import { useComparison } from "@/hooks/use-comparison";
 import { useFavorites } from "@/hooks/use-favorites";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { type EquipmentWithRelations, type Brand, type EquipmentType } from "@shared/schema";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SlidersHorizontal } from "lucide-react";
 
 interface EquipmentFilters {
   search?: string;
@@ -36,6 +38,8 @@ export default function Home() {
     offset: 0
   });
   const [viewMode, setViewMode] = useState<'cards' | 'table' | 'comparison'>('cards');
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const isMobile = useIsMobile();
   
   const { comparison, addToComparison, removeFromComparison, clearComparison } = useComparison();
   const { favorites, toggleFavorite } = useFavorites("temp-user-id"); // TODO: Replace with actual user ID
@@ -99,30 +103,55 @@ export default function Home() {
     <div className="min-h-screen bg-background text-foreground font-sans">
       <Header />
       
-      <div className="flex h-[calc(100vh-4rem)]">
+      <div className="flex h-[calc(100vh-3.5rem)] sm:h-[calc(100vh-4rem)]">
+        {/* Desktop Sidebar */}
+        <div className="hidden md:block">
+          <FilterSidebar
+            filters={filters}
+            brands={brands}
+            equipmentTypes={equipmentTypes}
+            onFilterChange={handleFilterChange}
+          />
+        </div>
+
+        {/* Mobile Filter Sheet */}
         <FilterSidebar
           filters={filters}
           brands={brands}
           equipmentTypes={equipmentTypes}
           onFilterChange={handleFilterChange}
+          isMobileOpen={mobileFiltersOpen}
+          onMobileOpenChange={setMobileFiltersOpen}
         />
         
-        <main className="flex-1 overflow-y-auto">
-          <div className="p-6">
+        <main className="flex-1 overflow-y-auto relative">
+          <div className="p-3 sm:p-6">
+            {/* Mobile Filter Button */}
+            {isMobile && (
+              <Button
+                onClick={() => setMobileFiltersOpen(true)}
+                className="fixed bottom-4 right-4 z-40 h-14 w-14 rounded-full shadow-lg md:hidden"
+                size="icon"
+                data-testid="button-mobile-filters"
+              >
+                <SlidersHorizontal className="h-6 w-6" />
+              </Button>
+            )}
+
             {/* Results Header */}
-            <div className="flex items-center justify-between mb-6">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-4 sm:mb-6 gap-3">
               <div>
-                <h2 className="text-2xl font-bold text-foreground">Équipements de chauffage</h2>
-                <p className="text-muted-foreground">
-                  {equipment.length} résultats trouvés • Dernière mise à jour: 15/12/2024
+                <h2 className="text-xl sm:text-2xl font-bold text-foreground">Équipements de chauffage</h2>
+                <p className="text-sm text-muted-foreground mt-1">
+                  {equipment.length} résultat{equipment.length > 1 ? 's' : ''} • MAJ: 15/12/2024
                 </p>
               </div>
               
-              <div className="flex items-center space-x-4">
-                <div className="flex items-center space-x-2">
-                  <span className="text-sm text-muted-foreground">Trier par:</span>
+              <div className="flex items-center gap-2 sm:gap-4 w-full sm:w-auto">
+                <div className="flex items-center space-x-2 flex-1 sm:flex-initial">
+                  <span className="text-sm text-muted-foreground hidden sm:inline">Trier:</span>
                   <Select value={`${filters.sortBy}-${filters.sortOrder}`} onValueChange={handleSortChange}>
-                    <SelectTrigger className="w-[180px]" data-testid="select-sort">
+                    <SelectTrigger className="w-full sm:w-[180px]" data-testid="select-sort">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -137,7 +166,7 @@ export default function Home() {
                   </Select>
                 </div>
                 
-                <div className="flex bg-muted rounded-lg p-1">
+                <div className="hidden sm:flex bg-muted rounded-lg p-1">
                   <Button
                     variant={viewMode === 'cards' ? 'default' : 'ghost'}
                     size="sm"
@@ -168,9 +197,9 @@ export default function Home() {
 
             {/* Equipment Display */}
             {equipmentLoading ? (
-              <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
+              <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4 md:gap-6">
                 {Array.from({ length: 6 }).map((_, i) => (
-                  <div key={i} className="bg-card border border-border rounded-lg p-6 animate-pulse">
+                  <div key={i} className="bg-card border border-border rounded-lg p-4 sm:p-6 animate-pulse">
                     <div className="h-4 bg-muted rounded w-1/3 mb-2"></div>
                     <div className="h-6 bg-muted rounded w-2/3 mb-4"></div>
                     <div className="space-y-2 mb-4">
@@ -183,18 +212,18 @@ export default function Home() {
                 ))}
               </div>
             ) : equipment.length === 0 ? (
-              <div className="text-center py-12">
-                <p className="text-muted-foreground text-lg">Aucun équipement ne correspond à vos critères.</p>
+              <div className="text-center py-12 px-4">
+                <p className="text-muted-foreground text-base sm:text-lg">Aucun équipement ne correspond à vos critères.</p>
                 <Button
                   onClick={() => setFilters({ sortBy: 'etas', sortOrder: 'desc', limit: 12, offset: 0 })}
-                  className="mt-4"
+                  className="mt-4 h-11"
                   data-testid="button-reset-filters"
                 >
                   Réinitialiser les filtres
                 </Button>
               </div>
             ) : viewMode === 'cards' ? (
-              <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6" data-testid="equipment-grid">
+              <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4 md:gap-6 mb-20 md:mb-6" data-testid="equipment-grid">
                 {equipment.map((item) => (
                   <EquipmentCard
                     key={item.id}
