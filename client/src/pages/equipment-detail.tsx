@@ -138,33 +138,34 @@ export default function EquipmentDetail() {
     <div className="min-h-screen bg-background">
       {/* Header */}
       <div className="bg-card border-b border-border">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-          <div className="flex items-center justify-between">
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 lg:px-8 py-3 sm:py-4">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
             <Link href="/">
-              <Button variant="ghost" size="sm" data-testid="button-back">
+              <Button variant="ghost" className="h-10 sm:h-9" data-testid="button-back">
                 <ArrowLeft className="mr-2 h-4 w-4" />
                 Retour
               </Button>
             </Link>
             
-            <div className="flex items-center space-x-2">
+            <div className="flex items-center gap-2">
               <Button
                 variant={isFavorite ? "default" : "outline"}
-                size="sm"
+                className="flex-1 sm:flex-initial h-10 sm:h-9"
                 onClick={() => toggleFavorite(equipment.id)}
                 data-testid="button-toggle-favorite"
               >
-                <Heart className={`mr-2 h-4 w-4 ${isFavorite ? 'fill-current' : ''}`} />
-                {isFavorite ? 'Retiré des favoris' : 'Ajouter aux favoris'}
+                <Heart className={`mr-1 sm:mr-2 h-4 w-4 ${isFavorite ? 'fill-current' : ''}`} />
+                <span className="hidden sm:inline">{isFavorite ? 'Retiré' : 'Favoris'}</span>
+                <span className="sm:hidden">Favoris</span>
               </Button>
               
               <Button
                 variant={isInComparison ? "destructive" : "default"}
-                size="sm"
+                className="flex-1 sm:flex-initial h-10 sm:h-9"
                 onClick={() => isInComparison ? removeFromComparison(equipment.id) : addToComparison(equipment.id)}
                 data-testid="button-toggle-comparison"
               >
-                <Plus className="mr-2 h-4 w-4" />
+                <Plus className="mr-1 sm:mr-2 h-4 w-4" />
                 {isInComparison ? 'Retirer' : 'Comparer'}
               </Button>
             </div>
@@ -172,16 +173,16 @@ export default function EquipmentDetail() {
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+      <div className="max-w-7xl mx-auto px-3 sm:px-4 lg:px-8 py-4 sm:py-8">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6 lg:gap-8">
           {/* Main Information */}
-          <div className="lg:col-span-2 space-y-6">
+          <div className="lg:col-span-2 space-y-4 sm:space-y-6">
             {/* Header Card */}
             <Card>
-              <CardHeader>
-                <div className="flex items-start justify-between">
+              <CardHeader className="space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                   <div className="flex-1">
-                    <div className="flex items-center space-x-2 mb-2">
+                    <div className="flex items-center flex-wrap gap-2 mb-2">
                       <Badge className={getEquipmentTypeBadgeColor(equipment.equipmentType.category)}>
                         {equipment.equipmentType.name.toUpperCase()}
                       </Badge>
@@ -191,16 +192,16 @@ export default function EquipmentDetail() {
                         </div>
                       )}
                     </div>
-                    <CardTitle className="text-3xl font-bold text-foreground mb-2" data-testid="text-equipment-model">
+                    <CardTitle className="text-2xl sm:text-3xl font-bold text-foreground mb-2" data-testid="text-equipment-model">
                       {equipment.model}
                     </CardTitle>
-                    <p className="text-xl text-muted-foreground" data-testid="text-equipment-brand">
+                    <p className="text-lg sm:text-xl text-muted-foreground" data-testid="text-equipment-brand">
                       {equipment.brand.name}
                     </p>
                   </div>
                   
-                  <div className="text-right">
-                    <div className="text-3xl font-bold text-foreground" data-testid="text-equipment-price">
+                  <div className="text-left sm:text-right">
+                    <div className="text-2xl sm:text-3xl font-bold text-foreground" data-testid="text-equipment-price">
                       {formatPrice(equipment.priceMin, equipment.priceMax)}
                     </div>
                     <div className="text-sm text-muted-foreground">HT indicatif</div>
@@ -210,7 +211,7 @@ export default function EquipmentDetail() {
               
               {equipment.description && (
                 <CardContent>
-                  <p className="text-foreground" data-testid="text-equipment-description">
+                  <p className="text-sm sm:text-base text-foreground" data-testid="text-equipment-description">
                     {equipment.description}
                   </p>
                 </CardContent>
@@ -220,11 +221,11 @@ export default function EquipmentDetail() {
             {/* Technical Specifications */}
             <Card>
               <CardHeader>
-                <CardTitle>Caractéristiques techniques</CardTitle>
+                <CardTitle className="text-lg sm:text-xl">Caractéristiques techniques</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
+                  <div className="space-y-3 sm:space-y-4">
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">Puissance:</span>
                       <span className="font-semibold text-foreground" data-testid="text-power">
@@ -260,7 +261,7 @@ export default function EquipmentDetail() {
                     )}
                   </div>
                   
-                  <div className="space-y-4">
+                  <div className="space-y-3 sm:space-y-4">
                     {equipment.fuelType && (
                       <div className="flex justify-between">
                         <span className="text-muted-foreground">Combustible:</span>
@@ -303,11 +304,11 @@ export default function EquipmentDetail() {
           </div>
 
           {/* Sidebar Information */}
-          <div className="space-y-6">
+          <div className="space-y-4 sm:space-y-6">
             {/* Certifications */}
             <Card>
               <CardHeader>
-                <CardTitle>Certifications et éligibilités</CardTitle>
+                <CardTitle className="text-lg sm:text-xl">Certifications et éligibilités</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 {equipment.certifications && equipment.certifications.length > 0 && (
@@ -352,16 +353,16 @@ export default function EquipmentDetail() {
             {/* Community Pricing */}
             <Card>
               <CardHeader>
-                <CardTitle className="flex items-center gap-2">
+                <CardTitle className="flex items-center gap-2 text-lg sm:text-xl">
                   <Users className="h-5 w-5" />
                   Prix communautaire
                 </CardTitle>
               </CardHeader>
-              <CardContent className="space-y-4">
+              <CardContent className="space-y-3 sm:space-y-4">
                 {equipment.averagePrice && (
-                  <div className="bg-primary/10 border border-primary/20 rounded-lg p-4">
+                  <div className="bg-primary/10 border border-primary/20 rounded-lg p-3 sm:p-4">
                     <div className="text-sm text-muted-foreground mb-1">Prix moyen observé</div>
-                    <div className="text-2xl font-bold text-primary" data-testid="text-average-price">
+                    <div className="text-xl sm:text-2xl font-bold text-primary" data-testid="text-average-price">
                       {parseFloat(equipment.averagePrice).toLocaleString()} €
                     </div>
                     <div className="text-xs text-muted-foreground mt-1">
@@ -372,7 +373,7 @@ export default function EquipmentDetail() {
                 
                 {!showPriceForm ? (
                   <Button 
-                    className="w-full" 
+                    className="w-full h-11" 
                     variant="outline"
                     onClick={() => setShowPriceForm(true)}
                     data-testid="button-show-price-form"
@@ -381,9 +382,9 @@ export default function EquipmentDetail() {
                     Signaler un prix
                   </Button>
                 ) : (
-                  <div className="space-y-3 border border-border rounded-lg p-4">
+                  <div className="space-y-3 border border-border rounded-lg p-3 sm:p-4">
                     <div>
-                      <Label htmlFor="price">Prix observé (€) *</Label>
+                      <Label htmlFor="price" className="text-sm">Prix observé (€) *</Label>
                       <Input
                         id="price"
                         type="number"
@@ -391,20 +392,22 @@ export default function EquipmentDetail() {
                         value={priceFormData.price}
                         onChange={(e) => setPriceFormData({ ...priceFormData, price: e.target.value })}
                         data-testid="input-price"
+                        className="h-11 mt-1"
                       />
                     </div>
                     <div>
-                      <Label htmlFor="location">Localisation</Label>
+                      <Label htmlFor="location" className="text-sm">Localisation</Label>
                       <Input
                         id="location"
                         placeholder="Ex: Paris"
                         value={priceFormData.location}
                         onChange={(e) => setPriceFormData({ ...priceFormData, location: e.target.value })}
                         data-testid="input-location"
+                        className="h-11 mt-1"
                       />
                     </div>
                     <div>
-                      <Label htmlFor="notes">Notes (facultatif)</Label>
+                      <Label htmlFor="notes" className="text-sm">Notes (facultatif)</Label>
                       <Textarea
                         id="notes"
                         placeholder="Contexte, source du prix..."
@@ -412,14 +415,15 @@ export default function EquipmentDetail() {
                         onChange={(e) => setPriceFormData({ ...priceFormData, notes: e.target.value })}
                         rows={2}
                         data-testid="textarea-notes"
+                        className="mt-1"
                       />
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex flex-col sm:flex-row gap-2">
                       <Button
                         onClick={() => submitPriceMutation.mutate(priceFormData)}
                         disabled={!priceFormData.price || submitPriceMutation.isPending}
                         data-testid="button-submit-price"
-                        className="flex-1"
+                        className="flex-1 h-11"
                       >
                         {submitPriceMutation.isPending ? 'Envoi...' : 'Soumettre'}
                       </Button>
@@ -430,6 +434,7 @@ export default function EquipmentDetail() {
                           setPriceFormData({ price: '', location: '', notes: '' });
                         }}
                         data-testid="button-cancel-price"
+                        className="h-11"
                       >
                         Annuler
                       </Button>
@@ -461,11 +466,11 @@ export default function EquipmentDetail() {
             {/* Actions */}
             <Card>
               <CardHeader>
-                <CardTitle>Actions</CardTitle>
+                <CardTitle className="text-lg sm:text-xl">Actions</CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
                 <Button 
-                  className="w-full" 
+                  className="w-full h-11" 
                   onClick={() => toggleFavorite(equipment.id)}
                   variant={isFavorite ? "outline" : "default"}
                   data-testid="button-favorite-action"
