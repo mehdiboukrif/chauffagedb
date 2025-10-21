@@ -6,6 +6,38 @@ ChauffageDB is a comprehensive heating equipment database and comparison platfor
 
 Preferred communication style: Simple, everyday language.
 
+# Recent Changes
+
+## Responsive Design Implementation (October 21, 2025)
+Completed comprehensive mobile, tablet, and desktop responsive interface optimization:
+
+### Components Updated
+- **Header**: Mobile hamburger menu with Sheet drawer navigation, full nav visible on desktop (md+)
+- **FilterSidebar**: Hidden on mobile with floating filter button (bottom-4 right-4), Sheet drawer from left; persistent aside on desktop
+- **EquipmentCard**: Responsive layout with touch-friendly buttons (min 44px height), flexible grid display
+- **ComparisonPanel**: Floating badge + bottom Sheet on mobile, fixed card on desktop
+
+### Pages Updated
+- **Home**: Responsive grid (1 col mobile, 2 col lg, 3 col xl), mobile filter button, adaptive spacing
+- **Equipment Detail**: Single column mobile, 2/3 + 1/3 desktop layout, responsive forms
+- **Favorites**: New page created with same responsive patterns, integrated into navigation
+
+### Design System
+- Mobile-first approach using Tailwind breakpoints: sm (640px), md (768px), lg (1024px), xl (1280px)
+- Touch targets: Minimum 44px height for all interactive elements
+- Responsive spacing pattern: px-3 sm:px-4 lg:px-8
+- Typography scaling: Reduced sizes on mobile
+- Floating action buttons positioned to avoid overlap
+
+### Bug Fixes
+- Created missing /favorites route and page
+- Fixed FilterSidebar duplication on tablet/desktop by conditional rendering based on isMobile hook
+
+### Future Improvements (Architect Recommendations)
+- Add aria-labels to icon-only controls for better screen-reader accessibility
+- Improve query consistency in Favorites page (use default fetcher)
+- Add automated tests for FilterSidebar single-instance assertion
+
 # System Architecture
 
 ## Frontend Architecture
