@@ -11,7 +11,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
-import { LogOut, Upload, Database, ExternalLink, Check, X, FileText, Thermometer, Zap } from "lucide-react";
+import { LogOut, Upload, Database, ExternalLink, Check, X, FileText, Thermometer, Zap, Download } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 
@@ -52,9 +52,9 @@ function PendingEquipmentCard({ equipment, onApprove, onReject, isProcessing }: 
   return (
     <Card data-testid={`card-pending-${equipment.id}`}>
       <CardHeader>
-        <div className="flex items-start justify-between">
+        <div className="flex items-start justify-between gap-2">
           <div className="space-y-1">
-            <CardTitle className="text-lg">{equipment.brandName} - {equipment.model}</CardTitle>
+            <CardTitle className="text-base sm:text-lg">{equipment.brandName} - {equipment.model}</CardTitle>
             <CardDescription>{equipment.equipmentTypeName}</CardDescription>
             {equipment.existingEquipmentId && (
               <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">
@@ -127,6 +127,7 @@ function PendingEquipmentCard({ equipment, onApprove, onReject, isProcessing }: 
             onClick={() => onReject(equipment.id)}
             disabled={isProcessing}
             data-testid={`button-reject-${equipment.id}`}
+            className="h-11"
           >
             <X className="h-4 w-4 mr-1" />
             Rejeter
@@ -136,6 +137,7 @@ function PendingEquipmentCard({ equipment, onApprove, onReject, isProcessing }: 
             onClick={() => onApprove(equipment.id)}
             disabled={isProcessing}
             data-testid={`button-approve-${equipment.id}`}
+            className="h-11"
           >
             <Check className="h-4 w-4 mr-1" />
             Approuver
@@ -393,33 +395,34 @@ export default function Admin() {
     <div className="min-h-screen bg-background">
       {/* Header */}
       <header className="border-b bg-card">
-        <div className="flex h-16 items-center justify-between px-6">
-          <div className="flex items-center space-x-4">
-            <Database className="h-6 w-6" />
-            <h1 className="text-xl font-semibold">Administration ChauffageDB</h1>
+        <div className="flex h-14 sm:h-16 items-center justify-between px-3 sm:px-6">
+          <div className="flex items-center space-x-2 sm:space-x-4">
+            <Database className="h-5 w-5 sm:h-6 sm:w-6" />
+            <h1 className="text-base sm:text-xl font-semibold">Administration ChauffageDB</h1>
           </div>
           <Button 
             variant="outline" 
             onClick={handleLogout}
             data-testid="button-admin-logout"
+            className="h-9 sm:h-10"
           >
-            <LogOut className="h-4 w-4 mr-2" />
-            Déconnexion
+            <LogOut className="h-4 w-4 sm:mr-2" />
+            <span className="hidden sm:inline">Déconnexion</span>
           </Button>
         </div>
       </header>
 
-      <div className="container mx-auto p-6 max-w-4xl">
+      <div className="container mx-auto p-3 sm:p-6 max-w-4xl">
         {/* Import Section */}
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center space-x-2">
-              <Upload className="h-5 w-5" />
+            <CardTitle className="flex items-center space-x-2 text-base sm:text-lg">
+              <Upload className="h-4 w-4 sm:h-5 sm:w-5" />
               <span>Import Google Sheets</span>
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <form onSubmit={handleImport} className="space-y-6">
+            <form onSubmit={handleImport} className="space-y-4 sm:space-y-6">
               <div className="space-y-2">
                 <Label htmlFor="sheets-url">URL Google Sheets</Label>
                 <Input
@@ -472,7 +475,7 @@ export default function Admin() {
                 type="submit" 
                 disabled={isImporting}
                 data-testid="button-start-import"
-                className="w-full"
+                className="w-full h-11"
               >
                 {isImporting ? "Import en cours..." : "Démarrer l'import"}
               </Button>
@@ -510,10 +513,10 @@ export default function Admin() {
         </Card>
 
         {/* Edibatec Scraping Section */}
-        <Card className="mt-6">
+        <Card className="mt-4 sm:mt-6">
           <CardHeader>
-            <CardTitle className="flex items-center space-x-2">
-              <Download className="h-5 w-5" />
+            <CardTitle className="flex items-center space-x-2 text-base sm:text-lg">
+              <Download className="h-4 w-4 sm:h-5 sm:w-5" />
               <span>Scraping Edibatec</span>
             </CardTitle>
             <CardDescription>
@@ -521,7 +524,7 @@ export default function Admin() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <form onSubmit={handleScrape} className="space-y-6">
+            <form onSubmit={handleScrape} className="space-y-4 sm:space-y-6">
               <div className="space-y-2">
                 <Label htmlFor="edibatec-codes">Codes Edibatec</Label>
                 <Textarea
@@ -542,7 +545,7 @@ export default function Admin() {
                 type="submit" 
                 disabled={scrapeMutation.isPending}
                 data-testid="button-start-scraping"
-                className="w-full"
+                className="w-full h-11"
               >
                 {scrapeMutation.isPending ? "Scraping en cours..." : "Lancer le scraping"}
               </Button>
@@ -551,10 +554,10 @@ export default function Admin() {
         </Card>
 
         {/* Pending Equipment */}
-        <Card className="mt-6">
+        <Card className="mt-4 sm:mt-6">
           <CardHeader>
-            <CardTitle className="flex items-center space-x-2">
-              <Database className="h-5 w-5" />
+            <CardTitle className="flex items-center space-x-2 text-base sm:text-lg flex-wrap">
+              <Database className="h-4 w-4 sm:h-5 sm:w-5" />
               <span>Équipements en attente de validation</span>
               {pendingEquipment.length > 0 && (
                 <Badge variant="secondary" data-testid="badge-pending-count">
@@ -592,16 +595,17 @@ export default function Admin() {
         </Card>
 
         {/* Quick Actions */}
-        <Card className="mt-6">
+        <Card className="mt-4 sm:mt-6">
           <CardHeader>
-            <CardTitle>Actions rapides</CardTitle>
+            <CardTitle className="text-base sm:text-lg">Actions rapides</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="flex flex-wrap gap-4">
+            <div className="flex flex-wrap gap-3 sm:gap-4">
               <Button 
                 variant="outline" 
                 onClick={() => setLocation("/")}
                 data-testid="button-view-site"
+                className="h-11"
               >
                 <ExternalLink className="h-4 w-4 mr-2" />
                 Voir le site
