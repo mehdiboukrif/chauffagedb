@@ -149,6 +149,89 @@ Description: Subtle geometric patterns suggesting warmth waves or thermal radiat
 - Tablet: 2-column grids, side drawer for filters
 - Desktop: Full 3-column layouts with persistent filter sidebar
 
+## Responsive Design Patterns
+
+### Mobile-First Approach
+All components are designed mobile-first using Tailwind's responsive breakpoints:
+- **sm:** 640px (small tablets)
+- **md:** 768px (tablets)
+- **lg:** 1024px (small desktops)
+- **xl:** 1280px (large desktops)
+
+### Touch Targets
+All interactive elements on mobile meet accessibility standards:
+- **Minimum height:** 44px (h-11 in Tailwind) for buttons and inputs
+- **Icon buttons:** Larger tap areas with p-2 padding on mobile
+- **Touch-friendly spacing:** Increased gaps between interactive elements on small screens
+
+### Component Patterns
+
+**Header Navigation:**
+- Mobile: Hamburger menu with Sheet drawer from right
+- Desktop: Full horizontal navigation
+- Breakpoint: Hidden navigation at md (768px)
+
+**Filter Sidebar:**
+- Mobile: Hidden by default, opens via floating button (bottom-right)
+- Mobile: Sheet drawer from left with full-screen overlay
+- Desktop: Persistent sidebar (w-80) on the left side
+- Breakpoint: Hidden at md (768px), visible at md+
+
+**Equipment Cards:**
+- Mobile: Single column, reduced padding (p-4), smaller text
+- Tablet: 2 columns at lg
+- Desktop: 3 columns at xl
+- Card padding: p-4 sm:p-6
+- Grid gaps: gap-3 sm:gap-4 md:gap-6
+
+**Comparison Panel:**
+- Mobile: Floating badge (bottom-right, above filter button)
+- Mobile: Bottom sheet on tap showing comparison details
+- Desktop: Fixed panel (bottom-right, w-80) with full details
+- Mobile z-index: bottom-20 to avoid overlapping filter button
+
+**Equipment Detail Page:**
+- Mobile: Single column layout, stacked sections
+- Mobile: Flexible header buttons (flex-1 on mobile)
+- Tablet/Desktop: 2/3 main + 1/3 sidebar layout at lg
+- Form inputs: h-11 for better touch interaction
+- Responsive price display: text-xl sm:text-2xl for scalability
+
+### Layout Grids
+**Equipment Grid Pattern:**
+```
+grid-cols-1 lg:grid-cols-2 xl:grid-cols-3
+gap-3 sm:gap-4 md:gap-6
+```
+
+**Technical Specifications:**
+```
+grid-cols-1 sm:grid-cols-2
+gap-4 sm:gap-6
+```
+
+### Typography Scaling
+- Mobile headings: Reduced by 1 size (text-2xl → text-xl)
+- Body text: Consistent across breakpoints
+- Numbers/prices: Slight reduction on mobile for better fit
+
+### Spacing System
+- Container padding: px-3 sm:px-4 lg:px-8
+- Section padding: py-4 sm:py-8
+- Card spacing: space-y-4 sm:space-y-6
+- Mobile bottom margin: mb-20 to account for floating buttons
+
+### Floating Action Buttons
+- Filter button: Fixed bottom-4 right-4, z-40, h-14 w-14 rounded-full
+- Comparison badge: Fixed bottom-20 right-4, z-40 (above filter)
+- Mobile-only: hidden md:hidden pattern
+
+### Sheet/Drawer Behavior
+- Filter drawer: Slides from left, w-[320px]
+- Comparison drawer: Slides from bottom, h-[400px]
+- Mobile navigation: Slides from right, full-width
+- All sheets include proper overflow-y-auto for scrolling
+
 ## Page-Specific Layouts
 
 **Homepage:**
