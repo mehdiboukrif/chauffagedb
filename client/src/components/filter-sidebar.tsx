@@ -5,8 +5,10 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Search } from "lucide-react";
 import { type Brand, type EquipmentType } from "@shared/schema";
+import { useIsMobile } from "@/hooks/use-mobile";
 
 interface EquipmentFilters {
   search?: string;
@@ -31,9 +33,12 @@ interface FilterSidebarProps {
   brands: Brand[];
   equipmentTypes: EquipmentType[];
   onFilterChange: (filters: Partial<EquipmentFilters>) => void;
+  isMobileOpen?: boolean;
+  onMobileOpenChange?: (open: boolean) => void;
 }
 
-export default function FilterSidebar({ filters, brands, equipmentTypes, onFilterChange }: FilterSidebarProps) {
+export default function FilterSidebar({ filters, brands, equipmentTypes, onFilterChange, isMobileOpen = false, onMobileOpenChange }: FilterSidebarProps) {
+  const isMobile = useIsMobile();
   const [localFilters, setLocalFilters] = useState<EquipmentFilters>(filters);
 
   const handleInputChange = (key: keyof EquipmentFilters, value: any) => {
@@ -77,12 +82,9 @@ export default function FilterSidebar({ filters, brands, equipmentTypes, onFilte
     enabled: equipmentTypes.length > 0,
   });
 
-  return (
-    <aside className="w-80 bg-card border-r border-border overflow-y-auto" data-testid="filter-sidebar">
-      <div className="p-6 space-y-6">
+  const filterContent = (
+    <div className="space-y-6">
         <div>
-          <h2 className="text-lg font-semibold text-foreground mb-4">Filtres de recherche</h2>
-          
           {/* Search Input */}
           <div className="relative">
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-muted-foreground" />
@@ -279,24 +281,52 @@ export default function FilterSidebar({ filters, brands, equipmentTypes, onFilte
           </div>
         </div>
 
-        {/* Action Buttons */}
-        <div className="pt-4 space-y-2">
-          <Button 
-            className="w-full" 
-            onClick={() => onFilterChange(localFilters)}
-            data-testid="button-apply-filters"
-          >
-            Appliquer les filtres
-          </Button>
-          <Button 
-            variant="secondary" 
-            className="w-full" 
-            onClick={handleReset}
-            data-testid="button-reset-filters"
-          >
-            Réinitialiser
-          </Button>
-        </div>
+      {/* Action Buttons */}
+      <div className="pt-4 space-y-2">
+        <Button 
+          className="w-full" 
+          onClick={() => {
+            onFilterChange(localFilters);
+            if (isMobile && onMobileOpenChange) {
+              onMobileOpenChange(false);
+            }
+          }}
+          data-testid="button-apply-filters"
+        >
+          Appliquer les filtres
+        </Button>
+        <Button 
+          variant="secondary" 
+          className="w-full" 
+          onClick={handleReset}
+          data-testid="button-reset-filters"
+        >
+          Réinitialiser
+        </Button>
+      </div>
+    </div>
+  );
+
+  if (isMobile) {
+    return (
+      <Sheet open={isMobileOpen} onOpenChange={onMobileOpenChange}>
+        <SheetContent side="left" className="w-[320px] p-0 overflow-y-auto">
+          <SheetHeader className="p-6 pb-4">
+            <SheetTitle>Filtres de recherche</SheetTitle>
+          </SheetHeader>
+          <div className="px-6 pb-6">
+            {filterContent}
+          </div>
+        </SheetContent>
+      </Sheet>
+    );
+  }
+
+  return (
+    <aside className="w-80 bg-card border-r border-border overflow-y-auto" data-testid="filter-sidebar">
+      <div className="p-6">
+        <h2 className="text-lg font-semibold text-foreground mb-4">Filtres de recherche</h2>
+        {filterContent}
       </div>
     </aside>
   );
