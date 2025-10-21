@@ -225,7 +225,7 @@ export default function Home() {
                         <tr key={item.id} className="border-b border-border hover:bg-muted/30">
                           <td className="p-4">
                             <div className="font-medium">{item.model}</div>
-                            <div className="text-sm text-muted-foreground">{item.reference}</div>
+                            <div className="text-sm text-muted-foreground">{item.brand.name}</div>
                           </td>
                           <td className="p-4">{item.brand.name}</td>
                           <td className="p-4">{item.equipmentType.name}</td>
@@ -243,7 +243,7 @@ export default function Home() {
                               <Button
                                 size="sm"
                                 variant="outline"
-                                onClick={() => handleEquipmentAction('favorite', item.id)}
+                                onClick={() => handleEquipmentAction(item.id, 'favorite')}
                                 data-testid={`button-favorite-${item.id}`}
                               >
                                 {favorites.includes(item.id) ? '❤️' : '🤍'}
@@ -251,7 +251,7 @@ export default function Home() {
                               <Button
                                 size="sm"
                                 variant="outline"
-                                onClick={() => handleEquipmentAction('compare', item.id)}
+                                onClick={() => handleEquipmentAction(item.id, 'compare')}
                                 data-testid={`button-compare-${item.id}`}
                               >
                                 {comparison.includes(item.id) ? '✓' : '+'}

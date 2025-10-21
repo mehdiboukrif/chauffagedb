@@ -72,7 +72,7 @@ export default function FilterSidebar({ filters, brands, equipmentTypes, onFilte
   };
 
   // Get equipment counts by type from API
-  const { data: equipmentCounts = {}, isLoading: countsLoading } = useQuery({
+  const { data: equipmentCounts = {}, isLoading: countsLoading } = useQuery<Record<string, number>>({
     queryKey: ['/api/equipment/counts'],
     enabled: equipmentTypes.length > 0,
   });
