@@ -2,10 +2,16 @@ import { google } from 'googleapis';
 import { type Equipment, type InsertEquipment, type Brand, type EquipmentType } from '@shared/schema';
 import { storage } from '../storage';
 
-const GOOGLE_SHEETS_API_KEY = process.env.GOOGLE_SHEETS_API_KEY || process.env.VITE_GOOGLE_SHEETS_API_KEY || '';
+const getGoogleSheetsApiKey = () => {
+  return process.env.GOOGLE_SHEETS_API_KEY || process.env.VITE_GOOGLE_SHEETS_API_KEY || '';
+};
+
+const GOOGLE_SHEETS_API_KEY = getGoogleSheetsApiKey();
 
 if (!GOOGLE_SHEETS_API_KEY) {
   console.warn('Google Sheets API key not found. Google Sheets import functionality will be disabled.');
+} else {
+  console.log('Google Sheets API key found, import functionality enabled.');
 }
 
 export interface ImportResult {
@@ -31,15 +37,27 @@ export class GoogleSheetsService {
   private sheets: any;
 
   constructor() {
-    if (GOOGLE_SHEETS_API_KEY) {
+    this.initializeSheets();
+  }
+
+  private initializeSheets() {
+    const apiKey = getGoogleSheetsApiKey();
+    if (apiKey) {
       this.sheets = google.sheets({
         version: 'v4',
-        auth: GOOGLE_SHEETS_API_KEY
+        auth: apiKey
       });
     }
   }
 
+  private ensureSheetsInitialized() {
+    if (!this.sheets) {
+      this.initializeSheets();
+    }
+  }
+
   async validateConnection(spreadsheetId: string): Promise<boolean> {
+    this.ensureSheetsInitialized();
     if (!this.sheets) {
       return false;
     }
@@ -57,6 +75,7 @@ export class GoogleSheetsService {
   }
 
   async previewSheet(spreadsheetId: string, sheetName: string, maxRows: number = 10): Promise<SheetPreview | null> {
+    this.ensureSheetsInitialized();
     if (!this.sheets) {
       throw new Error('Google Sheets API not configured');
     }
@@ -108,6 +127,7 @@ export class GoogleSheetsService {
     startRow: number = 2,
     endRow?: number
   ): Promise<ImportResult> {
+    this.ensureSheetsInitialized();
     if (!this.sheets) {
       return {
         success: false,

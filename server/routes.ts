@@ -449,7 +449,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         codes,
         { maxItems, skipExisting },
         'admin',
-        req.user?.username
+        'admin'
       );
 
       res.json({ 
