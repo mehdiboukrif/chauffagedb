@@ -208,6 +208,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { spreadsheetId, sheetName, replaceAll } = req.body;
       
+      console.log('Import request received:', { spreadsheetId, sheetName, replaceAll });
+      
       if (!spreadsheetId) {
         return res.status(400).json({ message: "ID de feuille requis" });
       }
@@ -218,13 +220,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Perform the import
+      console.log('Starting import from Google Sheets...');
       const result = await googleSheetsService.importEquipment(
         spreadsheetId,
         sheetName || "Sheet1"
       );
-
+      
+      console.log('Import result:', result);
       res.json(result);
     } catch (error) {
+      console.error('Import error:', error);
       res.status(500).json({ 
         message: error instanceof Error ? error.message : "Erreur d'import" 
       });
