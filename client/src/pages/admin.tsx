@@ -318,6 +318,8 @@ export default function Admin() {
       const token = localStorage.getItem("admin-token");
 
       // Start import
+      console.log('Starting import with:', { spreadsheetId, sheetName, replaceAll });
+      
       const response = await fetch("/api/admin/import", {
         method: "POST",
         headers: {
@@ -331,12 +333,15 @@ export default function Admin() {
         }),
       });
 
-      if (!response.ok) {
-        throw new Error("Erreur lors de l'import");
-      }
-
+      console.log('Import response status:', response.status);
       const result = await response.json();
+      console.log('Import result:', result);
+      
       setImportResult(result);
+
+      if (!response.ok) {
+        throw new Error(result.message || "Erreur lors de l'import");
+      }
 
       if (result.success) {
         toast({
