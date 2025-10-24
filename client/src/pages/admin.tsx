@@ -158,6 +158,13 @@ export default function Admin() {
   const [importProgress, setImportProgress] = useState(0);
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
   const [edibatecCodes, setEdibatecCodes] = useState("");
+  
+  // File import states
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [replaceAllFile, setReplaceAllFile] = useState(false);
+  const [isImportingFile, setIsImportingFile] = useState(false);
+  const [fileImportProgress, setFileImportProgress] = useState(0);
+  const [fileImportResult, setFileImportResult] = useState<ImportResult | null>(null);
 
   const token = localStorage.getItem("admin-token");
 
@@ -396,6 +403,87 @@ export default function Admin() {
     scrapeMutation.mutate(codes);
   };
 
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      setSelectedFile(file);
+      setFileImportResult(null);
+    }
+  };
+
+  const handleFileImport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedFile) {
+      toast({
+        title: "Erreur",
+        description: "Veuillez sélectionner un fichier",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setIsImportingFile(true);
+    setFileImportProgress(0);
+    setFileImportResult(null);
+
+    try {
+      const token = localStorage.getItem("admin-token");
+      const formData = new FormData();
+      formData.append('file', selectedFile);
+      formData.append('replaceAll', replaceAllFile.toString());
+
+      console.log('Starting file import:', { 
+        filename: selectedFile.name, 
+        size: selectedFile.size, 
+        replaceAll: replaceAllFile 
+      });
+
+      const response = await fetch("/api/admin/import-file", {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${token}`,
+        },
+        body: formData,
+      });
+
+      console.log('File import response status:', response.status);
+      const result = await response.json();
+      console.log('File import result:', result);
+
+      setFileImportResult(result);
+
+      if (!response.ok) {
+        throw new Error(result.message || "Erreur lors de l'import du fichier");
+      }
+
+      if (result.success) {
+        toast({
+          title: "Import réussi",
+          description: `${result.imported} équipements importés`,
+        });
+        // Reset the file input
+        setSelectedFile(null);
+        const fileInput = document.getElementById('file-input') as HTMLInputElement;
+        if (fileInput) fileInput.value = '';
+      } else {
+        toast({
+          title: "Erreur d'import",
+          description: result.message,
+          variant: "destructive",
+        });
+      }
+    } catch (error) {
+      toast({
+        title: "Erreur",
+        description: error instanceof Error ? error.message : "Erreur inconnue",
+        variant: "destructive",
+      });
+    } finally {
+      setIsImportingFile(false);
+      setFileImportProgress(100);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-background">
       {/* Header */}
@@ -505,6 +593,96 @@ export default function Admin() {
                             ))}
                             {importResult.errors.length > 5 && (
                               <li>... et {importResult.errors.length - 5} autres erreurs</li>
+                            )}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+                  </AlertDescription>
+                </Alert>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* File Import Section */}
+        <Card className="mt-4 sm:mt-6">
+          <CardHeader>
+            <CardTitle className="flex items-center space-x-2 text-base sm:text-lg">
+              <Upload className="h-4 w-4 sm:h-5 sm:w-5" />
+              <span>Import depuis fichier CSV/Excel</span>
+            </CardTitle>
+            <CardDescription>
+              Méthode recommandée : Importez vos équipements directement depuis un fichier
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleFileImport} className="space-y-4 sm:space-y-6">
+              <div className="space-y-2">
+                <Label htmlFor="file-input">Fichier CSV ou Excel</Label>
+                <Input
+                  id="file-input"
+                  type="file"
+                  accept=".csv,.xlsx,.xls"
+                  onChange={handleFileChange}
+                  data-testid="input-file-upload"
+                  disabled={isImportingFile}
+                  className="cursor-pointer"
+                />
+                <p className="text-sm text-muted-foreground">
+                  Formats acceptés : CSV, XLSX, XLS (max 10 Mo)
+                </p>
+              </div>
+
+              <div className="flex items-center space-x-2">
+                <Checkbox
+                  id="file-replace-all"
+                  checked={replaceAllFile}
+                  onCheckedChange={(checked) => setReplaceAllFile(checked as boolean)}
+                  data-testid="checkbox-file-replace-all"
+                  disabled={isImportingFile}
+                />
+                <Label htmlFor="file-replace-all" className="text-sm">
+                  Remplacer toutes les données existantes
+                </Label>
+              </div>
+
+              {isImportingFile && (
+                <div className="space-y-2">
+                  <Progress value={fileImportProgress} className="h-2" />
+                  <p className="text-sm text-muted-foreground">Import en cours...</p>
+                </div>
+              )}
+
+              <Button 
+                type="submit" 
+                disabled={isImportingFile || !selectedFile}
+                data-testid="button-start-file-import"
+                className="w-full h-11"
+              >
+                {isImportingFile ? "Import en cours..." : "Importer le fichier"}
+              </Button>
+            </form>
+
+            {fileImportResult && (
+              <div className="mt-6">
+                <Separator className="mb-4" />
+                <Alert variant={fileImportResult.success ? "default" : "destructive"}>
+                  <AlertDescription>
+                    <div className="space-y-2">
+                      <p className="font-medium">{fileImportResult.message}</p>
+                      {fileImportResult.imported > 0 && (
+                        <p>Équipements importés : {fileImportResult.imported}</p>
+                      )}
+                      {fileImportResult.errors.length > 0 && (
+                        <div>
+                          <p className="font-medium">Erreurs :</p>
+                          <ul className="list-disc list-inside text-sm space-y-1">
+                            {fileImportResult.errors.slice(0, 5).map((error, index) => (
+                              <li key={index}>{error}</li>
+                            ))}
+                            {fileImportResult.errors.length > 5 && (
+                              <li>... et {fileImportResult.errors.length - 5} autres erreurs</li>
                             )}
                           </ul>
                         </div>
