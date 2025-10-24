@@ -6,6 +6,7 @@ import {
   comparisons,
   users,
   equipmentPending,
+  scrapingLogs,
   priceReports,
   type Equipment, 
   type InsertEquipment,
@@ -576,10 +577,13 @@ export class DatabaseStorage implements IStorage {
 
   async clearAllData(): Promise<void> {
     // Delete in order to respect foreign key constraints
+    // First delete tables that reference equipment
+    await db.delete(equipmentPending); // Has FK to equipment.id
     await db.delete(priceReports);
     await db.delete(userFavorites);
     await db.delete(comparisons);
     await db.delete(equipment);
+    await db.delete(scrapingLogs); // Referenced by equipmentPending, but already deleted
     await db.delete(brands);
     await db.delete(equipmentTypes);
     // Keep users table for admin functionality
