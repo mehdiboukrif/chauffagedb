@@ -121,6 +121,104 @@ export class GoogleSheetsService {
     }
   }
 
+  /**
+   * Import equipment from raw data (headers + rows)
+   * This method can be used for CSV/Excel imports or any other data source
+   */
+  async importFromData(
+    headers: string[],
+    dataRows: any[][],
+    replaceAll: boolean = false
+  ): Promise<ImportResult> {
+    try {
+      if (!headers || headers.length === 0) {
+        return {
+          success: false,
+          message: 'No headers found in the data',
+          imported: 0,
+          errors: ['Missing headers']
+        };
+      }
+
+      if (!dataRows || dataRows.length === 0) {
+        return {
+          success: false,
+          message: 'No data rows found',
+          imported: 0,
+          errors: ['No data']
+        };
+      }
+
+      // If replaceAll is true, delete all existing equipment
+      if (replaceAll) {
+        await storage.clearAllData();
+      }
+
+      let imported = 0;
+      const errors: string[] = [];
+
+      // Get existing brands and equipment types
+      const existingBrands = await storage.getBrands();
+      const existingEquipmentTypes = await storage.getEquipmentTypes();
+
+      for (let i = 0; i < dataRows.length; i++) {
+        const row = dataRows[i];
+        const rowNumber = i + 2; // +2 because row 1 is headers
+
+        try {
+          const equipmentData = this.parseRowToEquipment(headers, row, existingBrands, existingEquipmentTypes);
+          
+          if (equipmentData) {
+            // Ensure brand exists
+            let brand = existingBrands.find(b => b.name.toLowerCase() === equipmentData.brandName.toLowerCase());
+            if (!brand) {
+              brand = await storage.createBrand({ name: equipmentData.brandName });
+              existingBrands.push(brand);
+            }
+
+            // Ensure equipment type exists
+            let equipmentType = existingEquipmentTypes.find(et => et.name.toLowerCase() === equipmentData.equipmentTypeName.toLowerCase());
+            if (!equipmentType) {
+              equipmentType = await storage.createEquipmentType({
+                name: equipmentData.equipmentTypeName,
+                category: this.categorizeEquipmentType(equipmentData.equipmentTypeName)
+              });
+              existingEquipmentTypes.push(equipmentType);
+            }
+
+            // Create equipment
+            const insertData: InsertEquipment = {
+              ...equipmentData.equipment,
+              brandId: brand.id,
+              equipmentTypeId: equipmentType.id
+            };
+
+            await storage.createEquipment(insertData);
+            imported++;
+          }
+        } catch (error) {
+          const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+          errors.push(`Row ${rowNumber}: ${errorMessage}`);
+        }
+      }
+
+      return {
+        success: true,
+        message: `Successfully imported ${imported} equipment records`,
+        imported,
+        errors
+      };
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
+      return {
+        success: false,
+        message: `Import failed: ${errorMessage}`,
+        imported: 0,
+        errors: [errorMessage]
+      };
+    }
+  }
+
   async importEquipment(
     spreadsheetId: string, 
     sheetName: string, 

@@ -8,6 +8,8 @@ import { googleSheetsService } from "./services/google-sheets";
 import { db } from "./db";
 import { scrapingLogs, equipmentPending } from "@shared/schema";
 import { desc, eq } from "drizzle-orm";
+import multer from "multer";
+import * as XLSX from "xlsx";
 
 const equipmentFiltersSchema = z.object({
   search: z.string().optional(),
@@ -232,6 +234,102 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.error('Import error:', error);
       res.status(500).json({ 
         message: error instanceof Error ? error.message : "Erreur d'import" 
+      });
+    }
+  });
+
+  // Configure multer for file uploads (store in memory)
+  const upload = multer({ 
+    storage: multer.memoryStorage(),
+    limits: {
+      fileSize: 10 * 1024 * 1024, // 10MB limit
+    },
+    fileFilter: (req, file, cb) => {
+      // Accept CSV and Excel files
+      const allowedMimes = [
+        'text/csv',
+        'application/vnd.ms-excel',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'application/octet-stream' // Some browsers send this for CSV
+      ];
+      if (allowedMimes.includes(file.mimetype) || file.originalname.match(/\.(csv|xlsx|xls)$/i)) {
+        cb(null, true);
+      } else {
+        cb(new Error('Seuls les fichiers CSV et Excel sont acceptés'));
+      }
+    }
+  });
+
+  // Import from CSV/Excel file upload
+  app.post("/api/admin/import-file", authenticateAdmin, upload.single('file'), async (req: AdminRequest, res) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ 
+          success: false,
+          message: "Aucun fichier fourni",
+          imported: 0,
+          errors: ['No file uploaded']
+        });
+      }
+
+      const replaceAll = req.body.replaceAll === 'true' || req.body.replaceAll === true;
+
+      console.log('File import request received:', { 
+        filename: req.file.originalname, 
+        size: req.file.size,
+        mimetype: req.file.mimetype,
+        replaceAll 
+      });
+
+      // Parse the file with xlsx
+      const workbook = XLSX.read(req.file.buffer, { type: 'buffer' });
+      
+      // Get the first sheet
+      const sheetName = workbook.SheetNames[0];
+      if (!sheetName) {
+        return res.status(400).json({ 
+          success: false,
+          message: "Le fichier ne contient aucune feuille",
+          imported: 0,
+          errors: ['No sheets found in file']
+        });
+      }
+
+      const worksheet = workbook.Sheets[sheetName];
+      
+      // Convert to JSON with headers
+      const data = XLSX.utils.sheet_to_json(worksheet, { header: 1 }) as any[][];
+      
+      if (data.length < 2) {
+        return res.status(400).json({ 
+          success: false,
+          message: "Le fichier doit contenir au moins une ligne d'en-têtes et une ligne de données",
+          imported: 0,
+          errors: ['Insufficient data']
+        });
+      }
+
+      // Extract headers and data rows
+      const headers = data[0].map((h: any) => h?.toString() || '');
+      const dataRows = data.slice(1);
+
+      console.log('Parsed file data:', { 
+        headers, 
+        rowCount: dataRows.length 
+      });
+
+      // Import using the googleSheetsService method
+      const result = await googleSheetsService.importFromData(headers, dataRows, replaceAll);
+      
+      console.log('Import result:', result);
+      res.json(result);
+    } catch (error) {
+      console.error('File import error:', error);
+      res.status(500).json({ 
+        success: false,
+        message: error instanceof Error ? error.message : "Erreur d'import du fichier",
+        imported: 0,
+        errors: [error instanceof Error ? error.message : 'Unknown error']
       });
     }
   });
