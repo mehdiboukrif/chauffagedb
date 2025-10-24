@@ -260,7 +260,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Import from CSV/Excel file upload
+  // Import from CSV/Excel file upload (admin only)
   app.post("/api/admin/import-file", authenticateAdmin, upload.single('file'), async (req: AdminRequest, res) => {
     try {
       if (!req.file) {
